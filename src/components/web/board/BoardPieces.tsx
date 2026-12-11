@@ -2,6 +2,7 @@ import Image from 'next/image';
 
 import styles from './ChessBoard.module.css';
 import { squareToGrid } from './boardGeometry';
+import { StauntonPieceSvg } from './StauntonPieces';
 
 type PieceColor = 'w' | 'b';
 type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
@@ -17,6 +18,7 @@ type BoardPiecesProps = {
   pieces: BoardPiece[];
   flipped: boolean;
   hiddenSquare?: string | null;
+  pieceSet?: 'svg' | 'unicode';
 };
 
 const PIECE_LABELS: Record<`${PieceColor}${Uppercase<PieceType>}`, string> = {
@@ -77,24 +79,39 @@ export function pieceAssetKey(piece: Pick<BoardPiece, 'color' | 'type'>) {
   return `${piece.color}${piece.type.toUpperCase()}` as `${PieceColor}${Uppercase<PieceType>}`;
 }
 
-export function PieceGlyph({ piece }: { piece: Pick<BoardPiece, 'color' | 'type'> }) {
+export function PieceGlyph({
+  piece,
+  pieceSet = 'svg',
+}: {
+  piece: Pick<BoardPiece, 'color' | 'type'>;
+  pieceSet?: 'svg' | 'unicode';
+}) {
   const assetKey = pieceAssetKey(piece);
 
   return (
     <span aria-label={PIECE_LABELS[assetKey]} className={styles.pieceGlyph} role="img">
-      <Image
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        height={96}
-        src={`/assets/pieces/cute/${assetKey}-v3.png`}
-        width={96}
-      />
+      {pieceSet === 'svg' ? (
+        <StauntonPieceSvg color={piece.color} type={piece.type} />
+      ) : (
+        <Image
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          height={96}
+          src={`/assets/pieces/cute/${assetKey}-v3.png`}
+          width={96}
+        />
+      )}
     </span>
   );
 }
 
-export function BoardPieces({ pieces, flipped, hiddenSquare }: BoardPiecesProps) {
+export function BoardPieces({
+  pieces,
+  flipped,
+  hiddenSquare,
+  pieceSet = 'svg',
+}: BoardPiecesProps) {
   return (
     <div aria-hidden="true" className={styles.pieceLayer}>
       {pieces.map((piece) => {
@@ -110,7 +127,7 @@ export function BoardPieces({ pieces, flipped, hiddenSquare }: BoardPiecesProps)
             key={piece.id}
             style={{ gridColumn: grid.column, gridRow: grid.row }}
           >
-            <PieceGlyph piece={piece} />
+            <PieceGlyph piece={piece} pieceSet={pieceSet} />
           </div>
         );
       })}

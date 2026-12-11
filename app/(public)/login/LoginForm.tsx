@@ -61,7 +61,9 @@ export function LoginForm() {
           inputMode="text"
           name="username"
           onChange={(event) => setUsername(event.target.value)}
+          placeholder="username"
           required
+          spellCheck={false}
           type="text"
           value={username}
         />
@@ -83,7 +85,7 @@ export function LoginForm() {
         </p>
       ) : null}
       <button className="login-form__submit" disabled={isSubmitting} type="submit">
-        {isSubmitting ? 'Signing in...' : 'Sign in'}
+        {isSubmitting ? 'Signing in…' : 'Sign in'}
       </button>
     </form>
   );

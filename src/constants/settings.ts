@@ -8,9 +8,10 @@ export const defaultSettings: Settings = {
   coachLevel: 'intermediate',
   coachLanguage: 'en',
   criticalMomentsOnly: false,
-  coachProvider: 'anthropic',
-  coachModel: 'haiku',
+  coachProvider: 'gemini',
+  coachModel: 'gemini-hydrogen',
   coachEffort: 'low',
+  hasGeminiKey: false,
   hasAnthropicKey: false,
   hasOpenAIKey: false,
   showEvalBar: true,
@@ -33,7 +34,7 @@ export const defaultSettings: Settings = {
   botTimeMs: 1000,
   playerColor: 'w',
   boardTheme: 'classic',
-  pieceSet: 'unicode',
+  pieceSet: 'svg',
 };
 
 export const featureToggleSections: { title: string; keys: (keyof Settings)[] }[] = [

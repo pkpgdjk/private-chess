@@ -1,4 +1,7 @@
+import { getOpeningName } from '@/constants/openings';
 import type { AnalysisRequestExtended, MoveNode, SavedGame } from '@/types/chess';
+
+import { extractPositionFacts, formatPositionFacts } from './positionFacts';
 
 type GameStoryPromptOptions = {
   botStrength?: number;
@@ -7,17 +10,38 @@ type GameStoryPromptOptions = {
   result?: SavedGame['result'];
 };
 
+function formatSignedPawns(value: number | null): string {
+  if (value === null) {
+    return 'unknown';
+  }
+  const pawns = value / 100;
+  return pawns > 0 ? `+${pawns.toFixed(2)}` : pawns.toFixed(2);
+}
+
 export function buildMoveAnalysisPrompt(req: AnalysisRequestExtended): string {
   const recent = req.moveHistorySan.slice(-12);
   const recentStr = recent.length > 0 ? recent.join(' ') : 'opening';
-  const evalBefore = req.evalBefore !== null ? req.evalBefore.toFixed(2) : '?';
-  const evalAfter = req.evalAfter !== null ? req.evalAfter.toFixed(2) : '?';
+  const hasEval = req.evalBefore !== null || req.evalAfter !== null;
+  const evalLine = hasEval
+    ? `\nEval: ${formatSignedPawns(req.evalBefore)} → ${formatSignedPawns(req.evalAfter)}`
+    : '';
 
   const candidatesStr = req.candidates && req.candidates.length > 0
     ? req.candidates
-        .map((c, i) => `${i + 1}. ${c.san} (${(c.eval / 100).toFixed(2)})`)
+        .map((c, i) => `${i + 1}. ${c.san} (${formatSignedPawns(c.eval)})`)
         .join(', ')
-    : (req.stockfishBestMove ?? '?');
+    : req.stockfishBestMove;
+  const engineLine = candidatesStr ? `\nTop engine choices: ${candidatesStr}` : '';
+
+  const opening = req.openingName ?? getOpeningName(req.moveHistorySan);
+  const fenSection = req.afterBotFen
+    ? `FEN after player move: ${req.fen}\nCurrent FEN after bot reply: ${req.afterBotFen}`
+    : `FEN: ${req.fen}`;
+
+  const facts = extractPositionFacts(req.afterBotFen ?? req.fen, req.playerColor);
+  const factsSection = facts
+    ? `\n\nVerified board facts:\n${formatPositionFacts(facts)}\nOnly mention pieces, squares, checks, and threats that exist in the FEN and verified board facts above.`
+    : '';
 
   const botSection = req.botReplySan
     ? `\nBot replied: ${req.botReplySan} (${req.botReplyUci ?? '?'}). Cover the bot's idea too.`
@@ -27,12 +51,10 @@ export function buildMoveAnalysisPrompt(req: AnalysisRequestExtended): string {
     ? '\n\n‼️ ตอบเป็นภาษาไทยแบบสบายๆ คุยเหมือนเพื่อนสอน — ห้ามใช้ภาษาทางการ/วิชาการ\nReply in casual conversational Thai (NOT formal/textbook). All prose fields MUST be in Thai. Match the example tone from the system prompt.'
     : '';
 
-  return `FEN: ${req.fen}
+  return `${fenSection}
 Player move: ${req.lastMoveSan} (${req.lastMoveUci}) by ${req.playerColor === 'w' ? 'White' : 'Black'}
-Phase: ${req.context}${req.openingName ? ` · Opening: ${req.openingName}` : ''}
-Recent moves: ${recentStr}
-Eval: ${evalBefore} → ${evalAfter}
-Top engine choices: ${candidatesStr}${botSection}
+Phase: ${req.context}${opening ? ` · Opening: ${opening}` : ''}
+Recent moves: ${recentStr}${evalLine}${engineLine}${botSection}${factsSection}
 
 Analyze the player's move as a thinking coach. Do not tell the user the exact move to play next. JSON only.${langReminder}`;
 }
@@ -60,6 +82,8 @@ export function buildGameStoryPrompt(
     )
     .join('\n');
   const finalFen = moveHistory.at(-1)?.fen ?? 'N/A';
+  const openingName = getOpeningName(moveHistory.map((m) => m.san));
+  const openingLine = openingName ? `\nOpening detected: ${openingName}` : '';
   const playerColor = options.playerColor
     ? (options.playerColor === 'w' ? 'White' : 'Black')
     : 'Unknown';
@@ -71,7 +95,7 @@ Player color: ${playerColor}
 Result: ${options.result ?? 'unknown'}
 Bot strength: ${options.botStrength ?? 'unknown'}
 Total plies: ${moveHistory.length}
-Final FEN: ${finalFen}
+Final FEN: ${finalFen}${openingLine}
 
 Full move history:
 ${movesText}
@@ -107,7 +131,7 @@ Rules:
 - Explain the real turning points. Use move numbers and SAN notation.
 - Teach thinking: opponent plan, loose pieces, forcing moves, king safety, pawn breaks, and candidate plans.
 - Do not only describe the final move. Review the whole game.
-- Keep each strength and weakness short, concrete, and actionable.${language === 'th' ? '\n\n‼️ ตอบเป็นภาษาไทยแบบเป็นกันเอง — Write all prose fields in casual Thai.' : ''}`;
+- Keep each strength and weakness short, concrete, and actionable.${language === 'th' ? '\n\n‼️ ตอบเป็นภาษาไทยแบบเป็นกันเอง คุยเหมือนเพื่อนสอน — Write all narrative prose fields in natural casual Thai (keep "phase" values opening|middlegame|endgame and SAN notation like Nf3 in English).' : ''}`;
 }
 
 export function buildFollowUpPrompt(
@@ -115,12 +139,16 @@ export function buildFollowUpPrompt(
   context: { fen: string; moveHistory: string[]; language?: 'en' | 'th' }
 ): string {
   const history = context.moveHistory.length > 0 ? context.moveHistory.join(' ') : 'opening';
+  const facts = extractPositionFacts(context.fen);
+  const factsSection = facts
+    ? `\n\nVerified board facts:\n${formatPositionFacts(facts)}\nOnly reference pieces, squares, checks, and threats that exist in the position and verified board facts above.`
+    : '';
   const langReminder = context.language === 'th'
     ? '\n\n‼️ ตอบเป็นภาษาไทยแบบเป็นกันเอง คุยเหมือนเพื่อนสอน ไม่ต้องเป็นทางการ. Reply in casual, conversational Thai — like a friend coaching, NOT formal/textbook style. Use "คุณ" for the player.'
     : '';
 
   return `Position: ${context.fen}
-Recent moves: ${history}
+Recent moves: ${history}${factsSection}
 
 User question: ${question}
 
@@ -201,6 +229,8 @@ focusSquares: 0-4 algebraic squares (use lower-case file letters, e.g. "e4", "d5
 tags: 0-4 short categorical tags about the move (e.g., "pin", "fork", "blunder-piece", "good-development"). Always English.
 
 COACHING STYLE:
+- Stay strictly grounded in the given FEN and verified board facts; never invent pieces, attacks, or threats that are not on the board.
+- Calibrate "quality" accurately: use "blunder" only for hanging material or decisive tactical errors, "mistake" for clear errors, "inaccuracy" for slow/passive moves, and "good"/"excellent"/"brilliant" when earned.
 - Teach the player how to think; do not act like an engine.
 - Do NOT reveal a direct next move as advice. Avoid phrases like "play Nf3", "try Bb5", or "the best move is...".
 - If a better move exists internally, set "betterMove" to null and explain the idea as a plan or question instead.

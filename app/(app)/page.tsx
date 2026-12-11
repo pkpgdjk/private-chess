@@ -1,109 +1,164 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import type { Route } from 'next';
 
-import { LogoutButton } from '@/components/web/LogoutButton';
+import {
+  ArrowRightIcon,
+  SlidersIcon,
+  TacticsIcon,
+} from '@/components/web/ClubIcons';
+import { getOpeningName } from '@/constants/openings';
+import { getCurrentUser } from '@/server/auth/currentUser';
+import { withDb } from '@/server/db/client';
+import { gamesRepository } from '@/server/repositories/games';
+import type { SavedGame } from '@/types/chess';
 
 import { HomeClient } from './HomeClient';
 import styles from './page.module.css';
 
-const menuLinks = [
-  { href: '/play', label: 'Continue', icon: '↗' },
-  { href: '/settings', label: 'Settings', icon: '⚙' },
-  { href: '/history', label: 'History', icon: '↺' },
-] as const;
+export const dynamic = 'force-dynamic';
 
-export default function Page() {
+const resultLabels: Record<SavedGame['result'], string> = {
+  win: 'Win',
+  loss: 'Loss',
+  draw: 'Draw',
+};
+
+function formatDate(timestamp: number) {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+  }).format(new Date(timestamp));
+}
+
+function getWinStreak(games: SavedGame[]): number {
+  let streak = 0;
+  for (const game of games) {
+    if (game.result !== 'win') {
+      break;
+    }
+    streak += 1;
+  }
+  return streak;
+}
+
+function getGameTitle(game: SavedGame): string {
+  const opening = getOpeningName(game.moveHistory.map((move) => move.san));
+  if (opening) {
+    return opening;
+  }
+  return game.playerColor === 'w' ? 'White match' : 'Black match';
+}
+
+export default async function Page() {
+  let games: SavedGame[] = [];
+
+  try {
+    const user = await getCurrentUser();
+    if (user) {
+      games = await withDb((db) => gamesRepository(db).list(user.id));
+    }
+  } catch {
+    games = [];
+  }
+
+  const totalGames = games.length;
+  const wins = games.filter((game) => game.result === 'win').length;
+  const winRate = totalGames > 0 ? `${Math.round((wins / totalGames) * 100)}%` : '—';
+  const winStreak = totalGames > 0 ? String(getWinStreak(games)) : '0';
+  const recentGames = games.slice(0, 5);
+
   return (
-    <section className={styles.home} aria-labelledby="home-title">
-      <div className={styles.brandRow}>
-        <Image
-          alt=""
-          aria-hidden="true"
-          height={760}
-          priority
-          src="/assets/logo-v3.png"
-          width={456}
-        />
-        <div>
-          <strong>Purrmate</strong>
-          <span>Chess for everyone</span>
-        </div>
-        <div className={styles.homeActions}>
-          <LogoutButton />
-        </div>
-      </div>
+    <section className={styles.club} aria-labelledby="home-title">
+      <div className={styles.grid}>
+        <div className={styles.leadColumn}>
+          <header className={styles.hero}>
+            <h1 id="home-title">Quiet focus for every move.</h1>
+            <p>
+              Play against Stockfish with real-time board grounding and Gemini AI
+              coaching tailored to your level.
+            </p>
+          </header>
 
-      <div className={styles.hero}>
-        <div className={styles.copy}>
-          <h1 id="home-title">
-            <span>Cute</span> moves.
-            <br />
-            <span>Clever</span> victories.
-          </h1>
-          <p>A cozy chess experience for thinkers of all levels.</p>
-        </div>
-
-        <Image
-          alt=""
-          aria-hidden="true"
-          className={styles.heroPiece}
-          height={760}
-          priority
-          src="/assets/logo-v3.png"
-          width={456}
-        />
-
-        <div className={styles.startPanel}>
           <HomeClient />
-        </div>
 
-        <nav className={styles.menu} aria-label="Home shortcuts">
-          {menuLinks.map((item) => (
-            <Link className={styles.menuLink} href={item.href} key={item.href}>
-              <span>{item.icon}</span>
-              {item.label}
+          <div className={styles.shortcuts}>
+            <Link className={styles.shortcutLink} href="/tactics">
+              <TacticsIcon height={16} width={16} />
+              <div>
+                <strong>Tactics &amp; Openings</strong>
+                <span>Review candidate habits &amp; opening shapes</span>
+              </div>
+              <ArrowRightIcon height={15} width={15} />
             </Link>
-          ))}
-        </nav>
-      </div>
+            <Link className={styles.shortcutLink} href="/settings">
+              <SlidersIcon height={16} width={16} />
+              <div>
+                <strong>Coach &amp; Board</strong>
+                <span>Configure Gemini model, effort &amp; board theme</span>
+              </div>
+              <ArrowRightIcon height={15} width={15} />
+            </Link>
+          </div>
+        </div>
 
-      <section className={styles.recent} aria-label="Recent games and stats">
-        <div className={styles.recentList}>
-          <div className={styles.sectionTitle}>
-            <p className="eyebrow">Recent Games</p>
-            <Link href="/history">View all</Link>
+        <aside className={styles.archiveColumn} aria-label="Club record and recent games">
+          <div className={styles.recordCard}>
+            <div className={styles.cardHeader}>
+              <h2>Your record</h2>
+              <Link href="/history">All history</Link>
+            </div>
+            <dl className={styles.stats}>
+              <div>
+                <dt>Matches</dt>
+                <dd>{totalGames}</dd>
+              </div>
+              <div>
+                <dt>Win rate</dt>
+                <dd>{winRate}</dd>
+              </div>
+              <div>
+                <dt>Win streak</dt>
+                <dd>{winStreak}</dd>
+              </div>
+            </dl>
           </div>
-          <div className={styles.gameRow}>
-            <span>Midnight Meow</span>
-            <small>18 moves · Level 10</small>
-            <strong>Win</strong>
+
+          <div className={styles.recentCard}>
+            <div className={styles.cardHeader}>
+              <h2>Recent matches</h2>
+              <span>{recentGames.length} shown</span>
+            </div>
+
+            {recentGames.length > 0 ? (
+              <div className={styles.gameList}>
+                {recentGames.map((game) => (
+                  <Link
+                    className={styles.gameRow}
+                    href={`/analysis/${game.id}` as Route}
+                    key={game.id}
+                  >
+                    <div className={styles.gameInfo}>
+                      <strong>{getGameTitle(game)}</strong>
+                      <span>
+                        Level {game.botStrength} · {game.moveHistory.length}{' '}
+                        {game.moveHistory.length === 1 ? 'move' : 'moves'} ·{' '}
+                        {formatDate(game.date)}
+                      </span>
+                    </div>
+                    <span className={styles.resultBadge} data-result={game.result}>
+                      {resultLabels[game.result]}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className={styles.emptyArchive}>
+                <p>No matches recorded yet.</p>
+                <span>Finish a game on the study board to unlock accuracy tracking and AI review.</span>
+              </div>
+            )}
           </div>
-          <div className={styles.gameRow}>
-            <span>Cotton Whiskers</span>
-            <small>32 moves · Level 15</small>
-            <strong data-loss="true">Loss</strong>
-          </div>
-          <div className={styles.gameRow}>
-            <span>Velvet Castle</span>
-            <small>24 moves · Level 4</small>
-            <strong data-draw="true">Draw</strong>
-          </div>
-        </div>
-        <div className={styles.stats}>
-          <div>
-            <strong>1250</strong>
-            <span>Rating</span>
-          </div>
-          <div>
-            <strong>12</strong>
-            <span>Win Streak</span>
-          </div>
-          <div>
-            <strong>78%</strong>
-            <span>Win Rate</span>
-          </div>
-        </div>
-      </section>
+        </aside>
+      </div>
     </section>
   );
 }

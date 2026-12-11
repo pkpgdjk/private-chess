@@ -1,6 +1,6 @@
 # Private Chess
 
-Private Chess is a Next.js chess trainer with a custom username/password login, Cloudflare D1 persistence, a mobile-first web board, browser Stockfish, and server-side AI coach routes for Anthropic or OpenAI.
+Private Chess is a Next.js chess trainer with a custom username/password login, Cloudflare D1 persistence, a mobile-first web board, browser Stockfish, and server-side AI coach routes for Google Gemini, Anthropic, or OpenAI.
 
 It is installable as a PWA. The PWA is online-only: it registers a service worker for installability but does not cache pages or provide offline gameplay.
 
@@ -11,7 +11,7 @@ It is installable as a PWA. The PWA is online-only: it registers a service worke
 - Cloudflare D1 (SQLite)
 - Custom session auth
 - `chess.js`, Zustand, Vitest
-- Anthropic Messages API and OpenAI Responses API from server routes only
+- Google Gemini API (`generateContent` with Thinking & Structured Outputs), Anthropic Messages API, and OpenAI Responses API from server routes only
 
 ## Local Development
 
@@ -150,7 +150,7 @@ The Worker declares these required Cloudflare secrets in `wrangler.jsonc`:
 AUTH_SESSION_SECRET
 ```
 
-Each user saves their own Anthropic or OpenAI key in Settings. Keys are encrypted with `AUTH_SESSION_SECRET` before they are stored in D1, and API responses only return saved-key status.
+Each user saves their own Gemini, Anthropic, or OpenAI key in Settings. Keys are encrypted with `AUTH_SESSION_SECRET` before they are stored in D1, and API responses only return saved-key status.
 
 ### GitHub Actions deploy
 

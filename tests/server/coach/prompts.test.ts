@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildFollowUpPrompt,
   buildGameStoryPrompt,
   buildMoveAnalysisPrompt,
   getSystemPrompt,
@@ -12,7 +13,8 @@ describe('coach prompts', () => {
     const systemPrompt = getSystemPrompt('intermediate', 'en');
     const movePrompt = buildMoveAnalysisPrompt({
       fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
-      moveHistorySan: ['e4'],
+      afterBotFen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+      moveHistorySan: ['e4', 'e5'],
       lastMoveSan: 'e4',
       lastMoveUci: 'e2e4',
       playerColor: 'w',
@@ -32,8 +34,42 @@ describe('coach prompts', () => {
     expect(systemPrompt).toContain('Do NOT reveal a direct next move');
     expect(systemPrompt).toContain('"betterMove": null');
     expect(systemPrompt).toContain('"coachAdvice" must be a thinking cue');
+    expect(movePrompt).toContain('Eval: 0.00 → +0.20');
+    expect(movePrompt).toContain('Current FEN after bot reply: rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2');
+    expect(movePrompt).toContain('Verified board facts:');
     expect(movePrompt).toContain('Do not tell the user the exact move to play next');
     expect(movePrompt).toContain("Cover the bot's idea too");
+  });
+
+  it('omits empty eval/engine lines when unavailable and grounds follow-up prompts in board facts', () => {
+    const movePromptWithoutEval = buildMoveAnalysisPrompt({
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      moveHistorySan: ['e4'],
+      lastMoveSan: 'e4',
+      lastMoveUci: 'e2e4',
+      playerColor: 'w',
+      evalBefore: null,
+      evalAfter: null,
+      stockfishBestMove: null,
+      stockfishBestLine: null,
+      coachLevel: 'beginner',
+      coachLanguage: 'en',
+      context: 'opening',
+      openingName: null,
+    });
+
+    expect(movePromptWithoutEval).not.toContain('Eval:');
+    expect(movePromptWithoutEval).not.toContain('Top engine choices:');
+
+    const followUp = buildFollowUpPrompt('Is my e4 pawn safe?', {
+      fen: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+      moveHistory: ['e4', 'd5'],
+      language: 'th',
+    });
+
+    expect(followUp).toContain('Verified board facts:');
+    expect(followUp).toContain('e4 pawn');
+    expect(followUp).toContain('ตอบเป็นภาษาไทยแบบเป็นกันเอง');
   });
 
   it('builds deep game-review context from the full move history', () => {
@@ -61,6 +97,13 @@ describe('coach prompts', () => {
     expect(prompt).toContain('Final FEN: mate');
     expect(prompt).toContain('keyMoves: choose 4-8 concrete moves');
     expect(prompt).toContain('playerWeaknesses: 3-5 trainable habits');
+
+    const thaiPrompt = buildGameStoryPrompt(moves, {
+      language: 'th',
+      playerColor: 'w',
+      result: 'win',
+    });
+    expect(thaiPrompt).toContain('ตอบเป็นภาษาไทยแบบเป็นกันเอง');
   });
 });
 

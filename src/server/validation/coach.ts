@@ -24,19 +24,26 @@ const explanationSchema = z.string().max(1000);
 const tagSchema = z.string().min(1).max(32);
 const squareSchema = z.string().min(2).max(2);
 
-export const coachProviderSchema = z.enum(['openai', 'anthropic']) satisfies z.ZodType<CoachProvider>;
+export const coachProviderSchema = z.enum(['gemini', 'openai', 'anthropic']) satisfies z.ZodType<CoachProvider>;
 
 export const coachEffortSchema = z.enum(['low', 'medium', 'high']) satisfies z.ZodType<CoachEffort>;
 
+const geminiModelSchema = z.enum(['gemini-hydrogen', 'gemini-neon', 'gemini-flash']);
 const anthropicModelSchema = z.enum(['haiku', 'sonnet']);
 const openAIModelSchema = z.enum(['gpt-mini', 'gpt']);
 
 export const coachModelSchema = z.union([
+  geminiModelSchema,
   anthropicModelSchema,
   openAIModelSchema,
 ]) satisfies z.ZodType<CoachModel>;
 
 export const coachSelectionSchema = z.discriminatedUnion('provider', [
+  z.object({
+    provider: z.literal('gemini'),
+    model: geminiModelSchema,
+    effort: coachEffortSchema.default('medium'),
+  }),
   z.object({
     provider: z.literal('anthropic'),
     model: anthropicModelSchema,
@@ -76,6 +83,7 @@ export const analyzeMovePayloadSchema = z
     openingName: shortTextSchema.nullable(),
     botReplySan: sanSchema.optional(),
     botReplyUci: uciSchema.optional(),
+    afterBotFen: fenSchema.optional(),
     candidates: z.array(candidateMoveSchema).max(MAX_CANDIDATES).optional(),
   })
   .and(coachSelectionSchema.transform(({ provider, model, effort }) => ({

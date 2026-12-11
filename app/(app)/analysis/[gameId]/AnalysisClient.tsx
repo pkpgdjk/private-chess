@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
 import { apiJson } from '@/client/api';
+import { ArrowLeftIcon } from '@/components/web/ClubIcons';
+import { getCompatibleCoachModel, hasProviderApiKey } from '@/constants/coach';
+import { getOpeningName } from '@/constants/openings';
 import { useSettingsStore } from '@/client/stores/settingsStore';
 import type { GameStoryResponse, MoveNode, MoveQuality, SavedGame, Settings } from '@/types/chess';
 import {
@@ -102,27 +105,36 @@ function getLearningNotes(game: SavedGame) {
     .slice(0, 8);
 }
 
-function Summary({ game }: { game: SavedGame }) {
+function Summary({
+  game,
+  openingMoves,
+}: {
+  game: SavedGame;
+  openingMoves: string;
+}) {
   const accuracy = getAverageAccuracy(game);
 
   return (
-    <div className={styles.summaryGrid}>
-      <div className={styles.stat}>
-        <span>Result</span>
-        <strong>{resultCopy[game.result]}</strong>
+    <div className={styles.summaryWrap}>
+      <div className={styles.summaryGrid}>
+        <div className={styles.stat}>
+          <span>Result</span>
+          <strong>{resultCopy[game.result]}</strong>
+        </div>
+        <div className={styles.stat}>
+          <span>Accuracy</span>
+          <strong>{accuracy === null ? '—' : `${accuracy}%`}</strong>
+        </div>
+        <div className={styles.stat}>
+          <span>Engine</span>
+          <strong>Level {game.botStrength}</strong>
+        </div>
+        <div className={styles.stat}>
+          <span>Plies</span>
+          <strong>{game.moveHistory.length}</strong>
+        </div>
       </div>
-      <div className={styles.stat}>
-        <span>Accuracy</span>
-        <strong>{accuracy === null ? 'n/a' : `${accuracy}%`}</strong>
-      </div>
-      <div className={styles.stat}>
-        <span>Bot</span>
-        <strong>{game.botStrength}</strong>
-      </div>
-      <div className={styles.stat}>
-        <span>Moves</span>
-        <strong>{game.moveHistory.length}</strong>
-      </div>
+      {openingMoves ? <p className={styles.pgnPreview}>{openingMoves}</p> : null}
     </div>
   );
 }
@@ -193,10 +205,12 @@ function LearningNotes({ game }: { game: SavedGame }) {
   return (
     <div className={styles.notes}>
       {updates.map((update) => (
-        <article className={styles.memoryCard} data-severity={update.severity} key={update.id}>
-          <div>
+        <article className={styles.memoryCard} key={update.id}>
+          <div className={styles.memoryHeader}>
             <strong>{update.label}</strong>
-            <span>{update.count} signal{update.count === 1 ? '' : 's'}</span>
+            <span className={styles.severityBadge} data-severity={update.severity}>
+              {update.count} {update.count === 1 ? 'signal' : 'signals'}
+            </span>
           </div>
           <p>{update.detail}</p>
         </article>
@@ -220,9 +234,7 @@ function LearningNotes({ game }: { game: SavedGame }) {
 }
 
 export function canRunAiGameReview(settings: Settings) {
-  return settings.coachProvider === 'openai'
-    ? settings.hasOpenAIKey
-    : settings.hasAnthropicKey;
+  return hasProviderApiKey(settings);
 }
 
 export function AiGameReviewPanel({
@@ -243,12 +255,11 @@ export function AiGameReviewPanel({
   return (
     <section className={styles.panel} aria-labelledby="ai-review-title">
       <div className={styles.sectionTitle}>
-        <p className="eyebrow">AI Coach</p>
-        <h2 id="ai-review-title">Move-by-move review</h2>
+        <h2 id="ai-review-title">Move-by-move AI review</h2>
       </div>
       <p className={styles.aiReviewIntro}>
-        Ask the coach to read all {game.moveHistory.length} moves, explain the
-        turning points, and give you one clear training focus.
+        Ask the coach to inspect all {game.moveHistory.length} plies, explain the
+        turning points, and surface one concrete training focus.
       </p>
       <button
         className={styles.aiReviewButton}
@@ -256,7 +267,7 @@ export function AiGameReviewPanel({
         onClick={onAnalyze}
         type="button"
       >
-        {isBusy ? 'thinking...' : review.result ? 'Refresh AI analysis' : 'AI analyze game'}
+        {isBusy ? 'Analyzing match…' : review.result ? 'Refresh AI review' : 'AI analyze match'}
       </button>
       {!hasProviderKey ? (
         <p className={styles.aiReviewHint}>
@@ -375,8 +386,12 @@ export function AnalysisClient({ gameId }: AnalysisClientProps) {
     };
   }, [gameId]);
 
+  const openingName = useMemo(
+    () => (game ? getOpeningName(game.moveHistory.map((move) => move.san)) : null),
+    [game],
+  );
   const openingMoves = useMemo(
-    () => game?.moveHistory.slice(0, 6).map((move) => move.san).join(' ') ?? '',
+    () => game?.moveHistory.slice(0, 8).map((move) => move.san).join(' ') ?? '',
     [game],
   );
   const hasProviderKey = canRunAiGameReview(settings);
@@ -413,7 +428,7 @@ export function AnalysisClient({ gameId }: AnalysisClientProps) {
           language: settings.coachLanguage,
           playerColor: game.playerColor,
           provider: settings.coachProvider,
-          model: settings.coachModel,
+          model: getCompatibleCoachModel(settings),
           result: game.result,
           effort: settings.coachEffort,
         }),
@@ -447,24 +462,24 @@ export function AnalysisClient({ gameId }: AnalysisClientProps) {
     <section className={styles.page} aria-labelledby="analysis-title">
       <header className={styles.header}>
         <div>
-          <p className="eyebrow">Analysis</p>
-          <h1 id="analysis-title">Game review</h1>
+          <h1 id="analysis-title">{openingName ?? 'Match review'}</h1>
           {game ? (
-            <p>
-              {formatDate(game.date)} / You played {formatColor(game.playerColor)}
+            <p className={styles.subtitle}>
+              {formatDate(game.date)} · Played {formatColor(game.playerColor)}
             </p>
           ) : null}
         </div>
         <Link className={styles.backLink} href="/history">
-          History
+          <ArrowLeftIcon height={15} width={15} />
+          <span>History</span>
         </Link>
       </header>
 
-      {isLoading ? <div className={styles.panel}>Loading game...</div> : null}
+      {isLoading ? <div className={styles.panel}>Loading match…</div> : null}
 
       {error ? (
         <div className={styles.panel} role="alert">
-          <strong>Could not load this game.</strong>
+          <strong>Could not load this match.</strong>
           <p>{error}</p>
         </div>
       ) : null}
@@ -472,22 +487,19 @@ export function AnalysisClient({ gameId }: AnalysisClientProps) {
       {game ? (
         <div className={styles.layout}>
           <section className={styles.panel} aria-label="Game summary">
-            <Summary game={game} />
-            {openingMoves ? <p className={styles.pgnPreview}>{openingMoves}</p> : null}
+            <Summary game={game} openingMoves={openingMoves} />
           </section>
 
           <section className={styles.panel} aria-labelledby="accuracy-title">
             <div className={styles.sectionTitle}>
-              <p className="eyebrow">Quality</p>
-              <h2 id="accuracy-title">Accuracy lane</h2>
+              <h2 id="accuracy-title">Accuracy by move</h2>
             </div>
             <AccuracyGraph game={game} />
           </section>
 
           <section className={styles.panel} aria-labelledby="moves-title">
             <div className={styles.sectionTitle}>
-              <p className="eyebrow">Moves</p>
-              <h2 id="moves-title">Move list</h2>
+              <h2 id="moves-title">Move ledger</h2>
             </div>
             <MoveList moves={game.moveHistory} />
           </section>
@@ -504,8 +516,7 @@ export function AnalysisClient({ gameId }: AnalysisClientProps) {
 
           <section className={styles.panel} aria-labelledby="memory-title">
             <div className={styles.sectionTitle}>
-              <p className="eyebrow">Coach</p>
-              <h2 id="memory-title">Memory notes</h2>
+              <h2 id="memory-title">Coaching notes &amp; habits</h2>
             </div>
             <LearningNotes game={game} />
           </section>

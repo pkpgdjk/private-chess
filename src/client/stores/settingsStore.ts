@@ -10,7 +10,8 @@ type SettingsResponse = {
   settings: Settings;
 };
 
-type SettingsPatch = Partial<Settings> & {
+export type SettingsPatch = Partial<Settings> & {
+  geminiApiKey?: string;
   anthropicApiKey?: string;
   openaiApiKey?: string;
 };
@@ -45,6 +46,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   updateSettings: async (patch) => {
     const previous = get().settings;
     const {
+      geminiApiKey: _geminiApiKey,
       anthropicApiKey: _anthropicApiKey,
       openaiApiKey: _openaiApiKey,
       ...settingsPatch

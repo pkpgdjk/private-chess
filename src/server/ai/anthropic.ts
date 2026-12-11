@@ -68,6 +68,7 @@ export async function analyzeGameWithAnthropic(
       result: options.result,
     }),
     maxTokens: 2600,
+    timeoutMs: 60_000,
   });
 
   try {
@@ -99,6 +100,7 @@ async function createAnthropicText(options: {
   system: string;
   prompt: string;
   maxTokens?: number;
+  timeoutMs?: number;
 }): Promise<string> {
   if (!options.apiKey) {
     throw new CoachProviderError('missing_config', 'Anthropic API key is not configured');
@@ -122,8 +124,14 @@ async function fetchAnthropic(
     system: string;
     prompt: string;
     maxTokens?: number;
+    timeoutMs?: number;
   },
 ) {
+  const signal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(options.timeoutMs ?? 45_000)
+      : undefined;
+
   try {
     return await fetch(ANTHROPIC_MESSAGES_URL, {
       method: 'POST',
@@ -132,6 +140,7 @@ async function fetchAnthropic(
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
       },
+      ...(signal ? { signal } : {}),
       body: JSON.stringify({
         model: ANTHROPIC_MODEL_IDS[options.model],
         max_tokens: options.maxTokens ?? 1200,
@@ -151,6 +160,9 @@ function asAnthropicModel(model: AnalysisRequestExtended['coachModel']): Anthrop
 }
 
 function providerFailure(status: number): CoachProviderError {
+  if (status === 401 || status === 403) {
+    return new CoachProviderError('auth_failed', 'Anthropic API key was rejected');
+  }
   return new CoachProviderError(status === 429 ? 'rate_limited' : 'upstream', 'Anthropic request failed');
 }
 

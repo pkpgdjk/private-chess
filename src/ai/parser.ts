@@ -55,15 +55,17 @@ function validateAnalysisResponse(parsed: unknown): AIAnalysisResponse {
   const obj = parsed as Record<string, unknown>;
 
   const quality = parseQuality(obj.quality);
-  const shortSummary = parseString(obj.shortSummary, 'No summary available');
-  const fullExplanation = parseString(obj.fullExplanation, 'No explanation available');
+  const shortSummary = parseString(obj.shortSummary, 'No summary available').trim() || 'No summary available';
+  const fullExplanation = parseString(obj.fullExplanation, 'No explanation available').trim() || 'No explanation available';
   const warning = parseNullableString(obj.warning);
   const betterMove = parseNullableString(obj.betterMove);
   const betterMoveExplanation = parseNullableString(obj.betterMoveExplanation);
-  const strategicConcepts = parseStringArray(obj.strategicConcepts);
-  const coachAdvice = parseString(obj.coachAdvice, 'Keep practicing and focus on fundamentals.');
-  const focusSquares = parseStringArray(obj.focusSquares).filter(isAlgebraicSquare).slice(0, 4);
-  const tags = parseStringArray(obj.tags).slice(0, 4);
+  const strategicConcepts = normalizeUniqueStrings(parseStringArray(obj.strategicConcepts));
+  const coachAdvice =
+    parseString(obj.coachAdvice, 'Keep practicing and focus on fundamentals.').trim() ||
+    'Keep practicing and focus on fundamentals.';
+  const focusSquares = normalizeFocusSquares(parseStringArray(obj.focusSquares));
+  const tags = normalizeUniqueStrings(parseStringArray(obj.tags), 4);
   const botReplySan = parseNullableString(obj.botReplySan);
   const botReplyExplanation = parseNullableString(obj.botReplyExplanation);
 
@@ -97,8 +99,8 @@ function validateGameStoryResponse(parsed: unknown): GameStoryResponse {
   const title = parseRequiredString(obj.title, 'title');
   const phases = parsePhases(obj.phases);
   const overallAdvice = parseRequiredString(obj.overallAdvice, 'overallAdvice');
-  const playerStrengths = parseStringArray(obj.playerStrengths);
-  const playerWeaknesses = parseStringArray(obj.playerWeaknesses);
+  const playerStrengths = normalizeUniqueStrings(parseStringArray(obj.playerStrengths));
+  const playerWeaknesses = normalizeUniqueStrings(parseStringArray(obj.playerWeaknesses));
 
   const response = {
     title,
@@ -139,9 +141,27 @@ function parseNullableString(value: unknown): string | null {
     return null;
   }
   if (typeof value === 'string') {
-    return value;
+    const trimmed = value.trim();
+    return trimmed ? trimmed : null;
   }
   return null;
+}
+
+function normalizeFocusSquares(squares: string[]): string[] {
+  return Array.from(
+    new Set(
+      squares
+        .map((square) => square.trim().toLowerCase())
+        .filter(isAlgebraicSquare),
+    ),
+  ).slice(0, 4);
+}
+
+function normalizeUniqueStrings(values: string[], limit?: number): string[] {
+  const unique = Array.from(
+    new Set(values.map((value) => value.trim()).filter(Boolean)),
+  );
+  return typeof limit === 'number' ? unique.slice(0, limit) : unique;
 }
 
 function parseStringArray(value: unknown): string[] {
@@ -161,9 +181,9 @@ function createPartialAnalysisResponse(text: string): AIAnalysisResponse | null 
   const botReplySan = extractPartialStringField(text, 'botReplySan');
   const botReplyExplanation = extractPartialStringField(text, 'botReplyExplanation');
   const quality = parseQuality(extractPartialStringField(text, 'quality'));
-  const focusSquares = extractPartialStringArray(text, 'focusSquares').filter(isAlgebraicSquare).slice(0, 4);
-  const tags = extractPartialStringArray(text, 'tags').slice(0, 4);
-  const strategicConcepts = extractPartialStringArray(text, 'strategicConcepts');
+  const focusSquares = normalizeFocusSquares(extractPartialStringArray(text, 'focusSquares'));
+  const tags = normalizeUniqueStrings(extractPartialStringArray(text, 'tags'), 4);
+  const strategicConcepts = normalizeUniqueStrings(extractPartialStringArray(text, 'strategicConcepts'));
 
   if (!shortSummary && !fullExplanation && !coachAdvice) {
     return null;

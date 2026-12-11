@@ -5,14 +5,16 @@ import type { SettingsPatch } from '@/server/validation/settings';
 import type { Settings } from '@/types/chess';
 
 type EncryptedApiKeys = {
+  gemini?: string | null;
   anthropic?: string | null;
   openai?: string | null;
 };
 
-type StoredSettings = Omit<Settings, 'hasAnthropicKey' | 'hasOpenAIKey'>;
+type StoredSettings = Omit<Settings, 'hasGeminiKey' | 'hasAnthropicKey' | 'hasOpenAIKey'>;
 
 type UserSettingsRow = {
   settings_json: string;
+  encrypted_gemini_key: string | null;
   encrypted_anthropic_key: string | null;
   encrypted_openai_key: string | null;
 };
@@ -47,15 +49,17 @@ function withApiKeyStatus(
 ): Settings {
   return {
     ...withDefaults(settings),
+    hasGeminiKey: Boolean(encryptedApiKeys?.gemini),
     hasAnthropicKey: Boolean(encryptedApiKeys?.anthropic),
     hasOpenAIKey: Boolean(encryptedApiKeys?.openai),
   };
 }
 
 function splitSettingsPatch(patch: SettingsPatch) {
-  const { anthropicApiKey, openaiApiKey, ...settingsPatch } = patch;
+  const { geminiApiKey, anthropicApiKey, openaiApiKey, ...settingsPatch } = patch;
 
   return {
+    geminiApiKey,
     anthropicApiKey,
     openaiApiKey,
     settingsPatch,
@@ -64,6 +68,7 @@ function splitSettingsPatch(patch: SettingsPatch) {
 
 function toStoredSettings(settings: Settings): StoredSettings {
   const {
+    hasGeminiKey: _hasGeminiKey,
     hasAnthropicKey: _hasAnthropicKey,
     hasOpenAIKey: _hasOpenAIKey,
     ...storedSettings
@@ -76,7 +81,7 @@ export function settingsRepository(db: D1Database) {
   async function getForUser(userId: string): Promise<Settings> {
     const row = await db
       .prepare(
-        `SELECT settings_json, encrypted_anthropic_key, encrypted_openai_key
+        `SELECT settings_json, encrypted_gemini_key, encrypted_anthropic_key, encrypted_openai_key
          FROM user_settings
          WHERE user_id = ?
          LIMIT 1`,
@@ -86,6 +91,7 @@ export function settingsRepository(db: D1Database) {
 
     if (row) {
       return withApiKeyStatus(parseStoredSettings(row.settings_json), {
+        gemini: row.encrypted_gemini_key,
         anthropic: row.encrypted_anthropic_key,
         openai: row.encrypted_openai_key,
       });
@@ -100,7 +106,7 @@ export function settingsRepository(db: D1Database) {
   ): Promise<Settings> {
     const existingRow = await db
       .prepare(
-        `SELECT settings_json, encrypted_anthropic_key, encrypted_openai_key
+        `SELECT settings_json, encrypted_gemini_key, encrypted_anthropic_key, encrypted_openai_key
          FROM user_settings
          WHERE user_id = ?
          LIMIT 1`,
@@ -109,8 +115,12 @@ export function settingsRepository(db: D1Database) {
       .first<UserSettingsRow>();
 
     const existingSettings = parseStoredSettings(existingRow?.settings_json);
-    const { anthropicApiKey, openaiApiKey, settingsPatch } =
+    const { geminiApiKey, anthropicApiKey, openaiApiKey, settingsPatch } =
       splitSettingsPatch(patch);
+    const encryptedGeminiKey =
+      (await encryptApiKey(geminiApiKey)) ??
+      existingRow?.encrypted_gemini_key ??
+      null;
     const encryptedAnthropicKey =
       (await encryptApiKey(anthropicApiKey)) ??
       existingRow?.encrypted_anthropic_key ??
@@ -126,6 +136,7 @@ export function settingsRepository(db: D1Database) {
         ...settingsPatch,
       },
       {
+        gemini: encryptedGeminiKey,
         anthropic: encryptedAnthropicKey,
         openai: encryptedOpenAIKey,
       },
@@ -139,14 +150,16 @@ export function settingsRepository(db: D1Database) {
            id,
            user_id,
            settings_json,
+           encrypted_gemini_key,
            encrypted_anthropic_key,
            encrypted_openai_key,
            created_at,
            updated_at
          )
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET
            settings_json = excluded.settings_json,
+           encrypted_gemini_key = COALESCE(excluded.encrypted_gemini_key, user_settings.encrypted_gemini_key),
            encrypted_anthropic_key = COALESCE(excluded.encrypted_anthropic_key, user_settings.encrypted_anthropic_key),
            encrypted_openai_key = COALESCE(excluded.encrypted_openai_key, user_settings.encrypted_openai_key),
            updated_at = excluded.updated_at`,
@@ -155,6 +168,7 @@ export function settingsRepository(db: D1Database) {
         globalThis.crypto.randomUUID(),
         userId,
         JSON.stringify(toStoredSettings(settings)),
+        encryptedGeminiKey,
         encryptedAnthropicKey,
         encryptedOpenAIKey,
         nowIso,
@@ -171,18 +185,25 @@ export function settingsRepository(db: D1Database) {
   ): Promise<string | null> {
     const row = await db
       .prepare(
-        `SELECT encrypted_anthropic_key, encrypted_openai_key
+        `SELECT encrypted_gemini_key, encrypted_anthropic_key, encrypted_openai_key
          FROM user_settings
          WHERE user_id = ?
          LIMIT 1`,
       )
       .bind(userId)
-      .first<Pick<UserSettingsRow, 'encrypted_anthropic_key' | 'encrypted_openai_key'>>();
+      .first<
+        Pick<
+          UserSettingsRow,
+          'encrypted_gemini_key' | 'encrypted_anthropic_key' | 'encrypted_openai_key'
+        >
+      >();
 
     const encrypted =
-      provider === 'anthropic'
-        ? row?.encrypted_anthropic_key
-        : row?.encrypted_openai_key;
+      provider === 'gemini'
+        ? row?.encrypted_gemini_key
+        : provider === 'anthropic'
+          ? row?.encrypted_anthropic_key
+          : row?.encrypted_openai_key;
 
     return decryptApiKey(encrypted);
   }

@@ -21,6 +21,10 @@ export type ChessBoardProps = {
   legalMoves: string[];
   recentEnemyMove?: { from: string; to: string } | null;
   threatSquares?: string[];
+  focusSquares?: string[];
+  boardTheme?: 'classic' | 'dark' | 'marble';
+  pieceSet?: 'svg' | 'unicode';
+  showCoordinates?: boolean;
   onSelectSquare(square: string): void;
   onMove(from: string, to: string): void;
 };
@@ -55,6 +59,10 @@ export function ChessBoard({
   legalMoves,
   recentEnemyMove = null,
   threatSquares = [],
+  focusSquares = [],
+  boardTheme = 'classic',
+  pieceSet = 'svg',
+  showCoordinates = true,
   onSelectSquare,
   onMove,
 }: ChessBoardProps) {
@@ -74,6 +82,7 @@ export function ChessBoard({
   }, [pieces]);
   const legalMoveSet = useMemo(() => new Set(legalMoves), [legalMoves]);
   const threatSquareSet = useMemo(() => new Set(threatSquares), [threatSquares]);
+  const focusSquareSet = useMemo(() => new Set(focusSquares), [focusSquares]);
 
   useEffect(() => {
     return () => {
@@ -239,6 +248,7 @@ export function ChessBoard({
       <div
         aria-label={flipped ? 'Chess board, black orientation' : 'Chess board, white orientation'}
         className={styles.board}
+        data-theme={boardTheme}
         ref={boardRef}
         role="grid"
       >
@@ -256,6 +266,7 @@ export function ChessBoard({
               const isEnemyMoveFrom = recentEnemyMove?.from === square;
               const isEnemyMoveTo = recentEnemyMove?.to === square;
               const isThreatened = threatSquareSet.has(square);
+              const isFocused = focusSquareSet.has(square);
 
               return (
                 <div
@@ -263,6 +274,7 @@ export function ChessBoard({
                   className={[
                     styles.square,
                     isLight ? styles.light : styles.dark,
+                    isFocused ? styles.focused : '',
                     isSelected ? styles.selected : '',
                     isEnemyMoveFrom ? styles.enemyRecentFrom : '',
                     isEnemyMoveTo ? styles.enemyRecentTo : '',
@@ -275,13 +287,29 @@ export function ChessBoard({
                   key={square}
                   role="gridcell"
                   style={{ gridColumn: column, gridRow: row }}
-                />
+                >
+                  {showCoordinates && column === 1 ? (
+                    <span aria-hidden="true" className={styles.coordRank}>
+                      {square[1]}
+                    </span>
+                  ) : null}
+                  {showCoordinates && row === 8 ? (
+                    <span aria-hidden="true" className={styles.coordFile}>
+                      {square[0]}
+                    </span>
+                  ) : null}
+                </div>
               );
             }),
           )}
         </div>
 
-        <BoardPieces pieces={pieces} flipped={flipped} hiddenSquare={dragState?.from ?? null} />
+        <BoardPieces
+          flipped={flipped}
+          hiddenSquare={dragState?.from ?? null}
+          pieceSet={pieceSet}
+          pieces={pieces}
+        />
 
         <div
           aria-hidden="true"
@@ -303,7 +331,7 @@ export function ChessBoard({
               } as DragStyle
             }
           >
-            <PieceGlyph piece={dragState.piece} />
+            <PieceGlyph piece={dragState.piece} pieceSet={pieceSet} />
           </div>
         )}
       </div>

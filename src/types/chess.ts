@@ -1,8 +1,9 @@
 export type MoveQuality = 'brilliant' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
-export type CoachProvider = 'anthropic' | 'openai';
+export type CoachProvider = 'gemini' | 'anthropic' | 'openai';
+export type GeminiCoachModel = 'gemini-hydrogen' | 'gemini-neon' | 'gemini-flash';
 export type AnthropicCoachModel = 'haiku' | 'sonnet';
 export type OpenAICoachModel = 'gpt-mini' | 'gpt';
-export type CoachModel = AnthropicCoachModel | OpenAICoachModel;
+export type CoachModel = GeminiCoachModel | AnthropicCoachModel | OpenAICoachModel;
 export type CoachEffort = 'low' | 'medium' | 'high';
 
 export interface MoveNode {
@@ -42,6 +43,8 @@ export interface AnalysisRequestExtended extends AnalysisRequest {
   /** Bot's reply that followed the player's move, in SAN. */
   botReplySan?: string;
   botReplyUci?: string;
+  /** Position FEN immediately after the bot's reply, if available. */
+  afterBotFen?: string;
   /** Top engine candidates for the position before the player's move. */
   candidates?: CandidateMove[];
 }
@@ -72,6 +75,8 @@ export interface Settings {
   coachModel: CoachModel;
   /** Effort level for reasoning-capable models. Ignored by models that do not support it. */
   coachEffort: CoachEffort;
+  /** Whether the current user has saved a Gemini API key. Secret value is never returned. */
+  hasGeminiKey: boolean;
   /** Whether the current user has saved an Anthropic API key. Secret value is never returned. */
   hasAnthropicKey: boolean;
   /** Whether the current user has saved an OpenAI API key. Secret value is never returned. */

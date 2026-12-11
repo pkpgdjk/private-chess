@@ -3,12 +3,13 @@
   max-width: 960px;
   margin: 0 auto;
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
 
 .header {
   display: flex;
-  align-items: end;
+  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
 }
@@ -17,64 +18,96 @@
 .empty h2 {
   margin: 0;
   color: var(--text-strong);
-  font-size: 2rem;
-  line-height: 1.05;
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+}
+
+.header h1 {
+  font-size: clamp(1.85rem, 3.6vw, 2.35rem);
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.94rem;
 }
 
 .count {
   flex: 0 0 auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 8px 10px;
-  background: var(--surface-glass);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: var(--surface);
   color: var(--muted);
-  font-size: 0.84rem;
-  font-weight: 850;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   line-height: 1;
 }
 
 .notice,
+.errorNotice,
 .empty,
 .gameRow {
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface-glass);
-  box-shadow: var(--shadow);
+  background: var(--surface);
 }
 
 .notice {
-  padding: 14px;
+  padding: 16px;
   color: var(--muted);
-  font-weight: 800;
+  font-weight: 600;
+}
+
+.errorNotice {
+  border-color: rgba(217, 114, 123, 0.35);
+  padding: 14px 16px;
+  background: var(--rose-soft);
+  color: #f3a6ad;
+  font-weight: 600;
 }
 
 .empty {
   display: grid;
-  gap: 18px;
-  padding: 18px;
+  gap: 16px;
+  padding: 22px;
 }
 
-.empty p:last-child {
-  margin: 8px 0 0;
+.empty h2 {
+  font-size: 1.35rem;
+}
+
+.empty p {
+  margin: 6px 0 0;
   color: var(--muted);
-  font-weight: 700;
+  font-size: 0.92rem;
 }
 
 .primaryAction {
-  min-height: 46px;
-  display: inline-grid;
+  min-height: 44px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius);
-  padding: 0 16px;
-  background: var(--cocoa);
-  color: var(--cream);
-  font-weight: 850;
+  border: 1px solid rgba(201, 166, 107, 0.5);
+  border-radius: var(--radius-sm);
+  padding: 0 18px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  transition: background-color 150ms ease;
+}
+
+.primaryAction:hover {
+  background: var(--accent-hover);
 }
 
 .list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .gameRow {
@@ -83,17 +116,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px;
-  transition:
-    border-color 150ms ease,
-    transform 150ms ease,
-    background 150ms ease;
+  padding: 12px 14px;
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 
 .gameRow:hover {
   border-color: var(--line-strong);
-  background: var(--cream);
-  transform: translateY(-1px);
+  background: var(--surface-2);
 }
 
 .gameMain {
@@ -104,30 +133,35 @@
 }
 
 .result {
-  width: 54px;
+  width: 56px;
   flex: 0 0 auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 8px 0;
-  background: var(--foam);
+  border-radius: 999px;
+  padding: 5px 0;
+  background: var(--surface-2);
   color: var(--text-strong);
-  font-size: 0.76rem;
-  font-weight: 900;
+  font-size: 0.74rem;
+  font-weight: 700;
   line-height: 1;
   text-align: center;
-  text-transform: uppercase;
 }
 
 .result[data-result='win'] {
-  background: rgba(166, 227, 161, 0.16);
+  border-color: rgba(111, 191, 143, 0.34);
+  background: var(--green-soft);
+  color: var(--green);
 }
 
 .result[data-result='loss'] {
-  background: rgba(243, 139, 168, 0.18);
+  border-color: rgba(217, 114, 123, 0.34);
+  background: var(--rose-soft);
+  color: #f3a6ad;
 }
 
 .result[data-result='draw'] {
-  background: rgba(137, 180, 250, 0.16);
+  border-color: rgba(124, 168, 216, 0.34);
+  background: var(--blue-soft);
+  color: var(--blue);
 }
 
 .gameText {
@@ -145,31 +179,28 @@
 
 .gameText strong {
   color: var(--text-strong);
-  font-size: 0.98rem;
-  line-height: 1.2;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .gameText span {
   color: var(--muted);
-  font-size: 0.88rem;
-  font-weight: 750;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .chevron {
   color: var(--muted);
-  font-size: 1.15rem;
-  font-weight: 900;
+  display: grid;
+  place-items: center;
 }
 
 @media (min-width: 640px) {
-  .page {
-    gap: 18px;
-  }
-
   .empty {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    padding: 22px;
   }
 
   .gameRow {

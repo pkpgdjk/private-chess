@@ -10,7 +10,7 @@ import {
   getLegalMoves,
   makeMove as makeChessMove,
 } from '@/engine/chessLogic';
-import type { GameState, MoveNode } from '@/types/chess';
+import type { AIAnalysisResponse, GameState, MoveNode } from '@/types/chess';
 
 type ActiveGameRecord = {
   history: MoveNode[];
@@ -27,6 +27,7 @@ type GameStore = GameState & {
   makeMove: (from: string, to: string) => boolean;
   makeBotMove: (botStrength?: number) => boolean;
   undoMove: () => void;
+  annotateMove: (moveIndex: number, analysis: AIAnalysisResponse) => void;
   resumeActiveGame: () => Promise<boolean>;
   clearHint: () => void;
 };
@@ -384,6 +385,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
           }
         : null,
     });
+    scheduleActiveGameSave(get);
+  },
+
+  annotateMove: (moveIndex, analysis) => {
+    const { history } = get();
+
+    if (moveIndex < 0 || moveIndex >= history.length) {
+      return;
+    }
+
+    const target = history[moveIndex];
+    const updated: MoveNode = {
+      ...target,
+      quality: analysis.quality,
+      aiShortCommentary: analysis.shortSummary,
+      aiCommentary: analysis.fullExplanation,
+      focusSquares: analysis.focusSquares,
+      tags: analysis.tags,
+      botReplySan: analysis.botReplySan ?? target.botReplySan,
+      botReplyExplanation: analysis.botReplyExplanation ?? target.botReplyExplanation,
+    };
+
+    const nextHistory = history.map((move, index) => (index === moveIndex ? updated : move));
+    set({ history: nextHistory });
     scheduleActiveGameSave(get);
   },
 

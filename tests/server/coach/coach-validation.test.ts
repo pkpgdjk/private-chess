@@ -15,6 +15,7 @@ import type { MoveNode } from '@/types/chess';
 
 describe('coachProviderSchema', () => {
   it('allows supported server coach providers', () => {
+    expect(coachProviderSchema.safeParse('gemini').success).toBe(true);
     expect(coachProviderSchema.safeParse('openai').success).toBe(true);
     expect(coachProviderSchema.safeParse('anthropic').success).toBe(true);
   });
@@ -27,6 +28,21 @@ describe('coachProviderSchema', () => {
 describe('coachSelectionSchema', () => {
   it('enforces provider-specific model choices', () => {
     expect(coachSelectionSchema.safeParse({
+      provider: 'gemini',
+      model: 'gemini-hydrogen',
+      effort: 'low',
+    }).success).toBe(true);
+    expect(coachSelectionSchema.safeParse({
+      provider: 'gemini',
+      model: 'gemini-neon',
+      effort: 'medium',
+    }).success).toBe(true);
+    expect(coachSelectionSchema.safeParse({
+      provider: 'gemini',
+      model: 'gemini-flash',
+      effort: 'high',
+    }).success).toBe(true);
+    expect(coachSelectionSchema.safeParse({
       provider: 'openai',
       model: 'gpt-mini',
       effort: 'low',
@@ -37,6 +53,16 @@ describe('coachSelectionSchema', () => {
       effort: 'medium',
     }).success).toBe(true);
 
+    expect(coachSelectionSchema.safeParse({
+      provider: 'gemini',
+      model: 'gpt',
+      effort: 'high',
+    }).success).toBe(false);
+    expect(coachSelectionSchema.safeParse({
+      provider: 'openai',
+      model: 'gemini-hydrogen',
+      effort: 'high',
+    }).success).toBe(false);
     expect(coachSelectionSchema.safeParse({
       provider: 'openai',
       model: 'sonnet',
@@ -55,6 +81,14 @@ describe('coach payload bounds', () => {
     expect(analyzeMovePayloadSchema.safeParse({
       ...baseAnalyzeMovePayload(),
       fen: 'x'.repeat(1001),
+    }).success).toBe(false);
+    expect(analyzeMovePayloadSchema.safeParse({
+      ...baseAnalyzeMovePayload(),
+      afterBotFen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+    }).success).toBe(true);
+    expect(analyzeMovePayloadSchema.safeParse({
+      ...baseAnalyzeMovePayload(),
+      afterBotFen: 'x'.repeat(201),
     }).success).toBe(false);
     expect(analyzeMovePayloadSchema.safeParse({
       ...baseAnalyzeMovePayload(),
@@ -121,6 +155,12 @@ describe('toCoachErrorResponse', () => {
     )).toEqual({
       status: 503,
       body: { error: 'AI coach is not configured' },
+    });
+    expect(toCoachErrorResponse(
+      new CoachProviderError('auth_failed', 'provider rejected secret key'),
+    )).toEqual({
+      status: 502,
+      body: { error: 'AI coach API key was rejected by provider' },
     });
     expect(toCoachErrorResponse(
       new CoachProviderError('rate_limited', 'provider said: secret quota text'),

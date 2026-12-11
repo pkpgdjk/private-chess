@@ -17,7 +17,14 @@ describe('settingsPatchSchema', () => {
     });
   });
 
-  it('accepts provider API key fields', () => {
+  it('accepts provider API key fields and Gemini coach options', () => {
+    expect(
+      settingsPatchSchema.safeParse({
+        geminiApiKey: 'AIza-test',
+        coachProvider: 'gemini',
+        coachModel: 'gemini-hydrogen',
+      }).success,
+    ).toBe(true);
     expect(
       settingsPatchSchema.safeParse({
         openaiApiKey: 'sk-test',
@@ -30,10 +37,15 @@ describe('settingsPatchSchema', () => {
     ).toBe(true);
   });
 
-  it('rejects generic API key fields', () => {
+  it('rejects generic or empty API key fields', () => {
     expect(
       settingsPatchSchema.safeParse({
         apiKey: 'secret',
+      }).success,
+    ).toBe(false);
+    expect(
+      settingsPatchSchema.safeParse({
+        geminiApiKey: '',
       }).success,
     ).toBe(false);
     expect(
@@ -66,6 +78,7 @@ describe('settingsPatchSchema', () => {
 
   it('stays complete with default settings keys', () => {
     const {
+      hasGeminiKey: _hasGeminiKey,
       hasAnthropicKey: _hasAnthropicKey,
       hasOpenAIKey: _hasOpenAIKey,
       ...patchableDefaults
@@ -75,6 +88,7 @@ describe('settingsPatchSchema', () => {
     const patchKeys = [
       ...defaultKeys,
       'anthropicApiKey',
+      'geminiApiKey',
       'openaiApiKey',
     ].sort();
 

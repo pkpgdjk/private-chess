@@ -71,6 +71,7 @@ export async function analyzeGameWithOpenAI(
       result: options.result,
     }),
     maxOutputTokens: 2600,
+    timeoutMs: 60_000,
     wantsJson: true,
   });
 
@@ -105,6 +106,7 @@ async function createOpenAIText(options: {
   instructions: string;
   input: string;
   maxOutputTokens?: number;
+  timeoutMs?: number;
   wantsJson: boolean;
 }): Promise<string> {
   if (!options.apiKey) {
@@ -130,9 +132,15 @@ async function fetchOpenAI(
     instructions: string;
     input: string;
     maxOutputTokens?: number;
+    timeoutMs?: number;
     wantsJson: boolean;
   },
 ) {
+  const signal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(options.timeoutMs ?? 45_000)
+      : undefined;
+
   try {
     return await fetch(OPENAI_RESPONSES_URL, {
       method: 'POST',
@@ -140,6 +148,7 @@ async function fetchOpenAI(
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
+      ...(signal ? { signal } : {}),
       body: JSON.stringify({
         model: OPENAI_MODEL_IDS[options.model],
         instructions: options.instructions,
@@ -160,6 +169,9 @@ function asOpenAIModel(model: AnalysisRequestExtended['coachModel']): OpenAICoac
 }
 
 function providerFailure(status: number): CoachProviderError {
+  if (status === 401 || status === 403) {
+    return new CoachProviderError('auth_failed', 'OpenAI API key was rejected');
+  }
   return new CoachProviderError(status === 429 ? 'rate_limited' : 'upstream', 'OpenAI request failed');
 }
 

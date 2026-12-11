@@ -3,57 +3,59 @@
   max-width: 1120px;
   margin: 0 auto;
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
 
 .header {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .header h1 {
   margin: 0;
   color: var(--text-strong);
-  font-size: 2.25rem;
-  font-weight: 900;
-  letter-spacing: 0;
-  line-height: 0.98;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.85rem, 3.6vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.06;
 }
 
 .summary {
-  max-width: 680px;
+  max-width: 65ch;
   margin: 0;
   color: var(--muted);
-  font-size: 1rem;
-  font-weight: 650;
+  font-size: 0.96rem;
+  line-height: 1.55;
 }
 
 .laneGrid,
 .openingGrid {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .sectionHeader {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .sectionHeader h2 {
   margin: 0;
   color: var(--text-strong);
   font-size: 1rem;
-  font-weight: 900;
-  line-height: 1.1;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .sectionHeader span {
   color: var(--muted);
-  font-size: 0.82rem;
-  font-weight: 800;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .laneCard,
@@ -72,20 +74,20 @@
 .cardTop h3 {
   margin: 0;
   color: var(--text-strong);
-  font-size: 1rem;
-  font-weight: 900;
-  line-height: 1.15;
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .badge {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 6px 8px;
-  background: var(--cream);
-  color: var(--coffee);
-  font-size: 0.78rem;
-  font-weight: 850;
-  line-height: 1;
+  border: 1px solid rgba(201, 166, 107, 0.34);
+  border-radius: 999px;
+  padding: 3px 9px;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.1;
   white-space: nowrap;
 }
 
@@ -95,14 +97,15 @@
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
-  font-weight: 650;
-  line-height: 1.42;
+  line-height: 1.5;
 }
 
 .moves {
-  color: var(--cocoa);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  font-weight: 800;
+  color: var(--accent-hover);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
 }
 
 .prompt {
@@ -110,15 +113,7 @@
   padding-top: 10px;
 }
 
-@media (min-width: 620px) {
-  .tactics {
-    gap: 20px;
-  }
-
-  .header h1 {
-    font-size: 3rem;
-  }
-
+@media (min-width: 660px) {
   .laneGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -129,17 +124,6 @@
 }
 
 @media (min-width: 1020px) {
-  .tactics {
-    grid-template-columns: 300px minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .header,
-  .laneGrid,
-  .sectionHeader:first-of-type {
-    grid-column: 1 / -1;
-  }
-
   .openingGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

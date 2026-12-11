@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createTestD1Database, type TestD1Database } from '../helpers/sqliteD1';
 
-describe('D1 migration 0001_init.sql', () => {
+describe('D1 migrations', () => {
   let db: TestD1Database | null = null;
 
   afterEach(() => {
@@ -10,7 +10,7 @@ describe('D1 migration 0001_init.sql', () => {
     db = null;
   });
 
-  it('creates all required tables and indexes', () => {
+  it('creates all required tables, columns, and indexes', () => {
     db = createTestD1Database();
 
     const tables = db.sqlite
@@ -29,6 +29,19 @@ describe('D1 migration 0001_init.sql', () => {
       'user_settings',
       'users',
     ]);
+
+    const userSettingsColumns = db.sqlite
+      .prepare('PRAGMA table_info(user_settings)')
+      .all() as Array<{ name: string }>;
+
+    expect(userSettingsColumns.map((col) => col.name)).toEqual(
+      expect.arrayContaining([
+        'settings_json',
+        'encrypted_gemini_key',
+        'encrypted_anthropic_key',
+        'encrypted_openai_key',
+      ]),
+    );
 
     const indexes = db.sqlite
       .prepare(

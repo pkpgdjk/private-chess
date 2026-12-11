@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 import type {
@@ -40,11 +40,16 @@ function toPlainObject<T>(row: unknown): T {
 
 export function createTestD1Database(): TestD1Database {
   const sqlite = new DatabaseSync(':memory:');
-  const migrationPath = resolve(process.cwd(), 'migrations/0001_init.sql');
-  const migrationSql = readFileSync(migrationPath, 'utf8');
+  const migrationsDir = resolve(process.cwd(), 'migrations');
+  const migrationFiles = readdirSync(migrationsDir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort();
 
   sqlite.exec('PRAGMA foreign_keys = ON;');
-  sqlite.exec(migrationSql);
+  for (const file of migrationFiles) {
+    const migrationSql = readFileSync(join(migrationsDir, file), 'utf8');
+    sqlite.exec(migrationSql);
+  }
 
   const statementRunners = new WeakMap<
     D1PreparedStatement,

@@ -1,4 +1,4 @@
-export type CoachProviderErrorCode = 'missing_config' | 'rate_limited' | 'upstream';
+export type CoachProviderErrorCode = 'missing_config' | 'auth_failed' | 'rate_limited' | 'upstream';
 
 export class CoachProviderError extends Error {
   readonly code: CoachProviderErrorCode;
@@ -19,6 +19,13 @@ export function toCoachErrorResponse(error: unknown): {
       return {
         status: 503,
         body: { error: 'AI coach is not configured' },
+      };
+    }
+
+    if (error.code === 'auth_failed') {
+      return {
+        status: 502,
+        body: { error: 'AI coach API key was rejected by provider' },
       };
     }
 

@@ -18,13 +18,14 @@
     "user:create": "tsx scripts/users.ts create",
     "user:reset-password": "tsx scripts/users.ts reset-password",
     "user:disable": "tsx scripts/users.ts disable",
-    "db:indexes": "tsx scripts/create-indexes.ts"
+    "db:migrate:local": "wrangler d1 migrations apply private-chess --local",
+    "db:migrate:remote": "wrangler d1 migrations apply private-chess --remote",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "1.19.11",
     "argon2-wasm-edge": "1.0.23",
     "chess.js": "1.4.0",
-    "mongodb": "6.20.0",
     "next": "16.2.6",
     "react": "19.1.0",
     "react-dom": "19.1.0",

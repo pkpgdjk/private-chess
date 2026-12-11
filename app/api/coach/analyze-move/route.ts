@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { NextResponse } from 'next/server';
 
 import { requireCurrentUser } from '@/server/auth/currentUser';
@@ -29,7 +28,7 @@ export async function POST(request: Request) {
   try {
     const apiKey = await withDb((db) =>
       settingsRepository(db).getProviderApiKey(
-        new ObjectId(user.id),
+        user.id,
         parsedPayload.data.coachProvider,
       ),
     );

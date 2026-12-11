@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { NextResponse } from 'next/server';
 
 import { requireCurrentUser } from '@/server/auth/currentUser';
@@ -26,7 +25,7 @@ export async function GET() {
   try {
     const user = await requireCurrentUser();
     const settings = await withDb((db) =>
-      settingsRepository(db).getForUser(new ObjectId(user.id)),
+      settingsRepository(db).getForUser(user.id),
     );
 
     return NextResponse.json({ settings });
@@ -49,7 +48,7 @@ export async function PATCH(request: Request) {
 
     const settings = await withDb((db) =>
       settingsRepository(db).patchForUser(
-        new ObjectId(user.id),
+        user.id,
         parsedPatch.data,
       ),
     );

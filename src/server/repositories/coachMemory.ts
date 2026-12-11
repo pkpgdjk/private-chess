@@ -1,6 +1,4 @@
-import { ObjectId, type Db } from 'mongodb';
-
-import { collections } from '@/server/db/collections';
+import type { D1Database } from '@/server/db/types';
 import type { MoveNode } from '@/types/chess';
 import { deriveCoachMemoryUpdates } from '@/utils/learning';
 
@@ -13,78 +11,103 @@ export interface CoachMemoryEntry {
   lastSeen: number;
 }
 
-interface CoachMemoryDocument extends Omit<CoachMemoryEntry, 'id'> {
-  _id: ObjectId;
-  userId: ObjectId;
-  memoryKey: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
+type CoachMemoryRow = {
+  memory_key: string;
+  label: string;
+  detail: string;
+  severity: CoachMemoryEntry['severity'];
+  count: number;
+  last_seen: number;
+};
 
-function toCoachMemoryEntry(document: CoachMemoryDocument): CoachMemoryEntry {
+function toCoachMemoryEntry(row: CoachMemoryRow): CoachMemoryEntry {
   return {
-    id: document.memoryKey,
-    label: document.label,
-    detail: document.detail,
-    severity: document.severity,
-    count: document.count,
-    lastSeen: document.lastSeen,
+    id: row.memory_key,
+    label: row.label,
+    detail: row.detail,
+    severity: row.severity,
+    count: row.count,
+    lastSeen: row.last_seen,
   };
 }
 
-export function coachMemoryRepository(db: Db) {
-  const coachMemory = db.collection<CoachMemoryDocument>(
-    collections.coachMemory,
-  );
+export function coachMemoryRepository(db: D1Database) {
+  async function list(userId: string): Promise<CoachMemoryEntry[]> {
+    const { results } = await db
+      .prepare(
+        `SELECT memory_key, label, detail, severity, count, last_seen
+         FROM coach_memory
+         WHERE user_id = ?
+         ORDER BY count DESC, last_seen DESC
+         LIMIT 100`,
+      )
+      .bind(userId)
+      .all<CoachMemoryRow>();
 
-  async function list(userId: ObjectId): Promise<CoachMemoryEntry[]> {
-    const documents = await coachMemory
-      .find({ userId })
-      .sort({ count: -1, lastSeen: -1 })
-      .limit(100)
-      .toArray();
-
-    return documents.map(toCoachMemoryEntry);
+    return results.map(toCoachMemoryEntry);
   }
 
   async function recordGame(
-    userId: ObjectId,
+    userId: string,
     history: MoveNode[],
     playerColor: 'w' | 'b',
   ): Promise<CoachMemoryEntry[]> {
     const updates = deriveCoachMemoryUpdates(history, playerColor);
-    const now = new Date();
-    const lastSeen = Date.now();
 
-    for (const update of updates) {
-      await coachMemory.updateOne(
-        { userId, memoryKey: update.id },
-        {
-          $set: {
-            label: update.label,
-            detail: update.detail,
-            severity: update.severity,
-            lastSeen,
-            updatedAt: now,
-          },
-          $inc: { count: update.count },
-          $setOnInsert: {
-            _id: new ObjectId(),
+    if (updates.length > 0) {
+      const nowIso = new Date().toISOString();
+      const lastSeen = Date.now();
+      const statement = db.prepare(
+        `INSERT INTO coach_memory (
+           id,
+           user_id,
+           memory_key,
+           label,
+           detail,
+           severity,
+           count,
+           last_seen,
+           created_at,
+           updated_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, memory_key) DO UPDATE SET
+           label = excluded.label,
+           detail = excluded.detail,
+           severity = excluded.severity,
+           count = coach_memory.count + excluded.count,
+           last_seen = excluded.last_seen,
+           updated_at = excluded.updated_at`,
+      );
+
+      await db.batch(
+        updates.map((update) =>
+          statement.bind(
+            globalThis.crypto.randomUUID(),
             userId,
-            memoryKey: update.id,
-            createdAt: now,
-          },
-        },
-        { upsert: true },
+            update.id,
+            update.label,
+            update.detail,
+            update.severity,
+            update.count,
+            lastSeen,
+            nowIso,
+            nowIso,
+          ),
+        ),
       );
     }
 
     return list(userId);
   }
 
-  async function clear(userId: ObjectId): Promise<number> {
-    const result = await coachMemory.deleteMany({ userId });
-    return result.deletedCount;
+  async function clear(userId: string): Promise<number> {
+    const result = await db
+      .prepare('DELETE FROM coach_memory WHERE user_id = ?')
+      .bind(userId)
+      .run();
+
+    return result.meta?.changes ?? 0;
   }
 
   return {

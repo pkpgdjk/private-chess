@@ -54,5 +54,6 @@ Thumbs.db
 .open-next/
 .wrangler/
 .wrangler-secrets.env
+cloudflare-env.d.ts
 playwright-report/
 test-results/

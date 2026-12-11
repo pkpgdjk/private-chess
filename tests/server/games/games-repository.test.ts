@@ -1,153 +1,87 @@
-import { ObjectId, type Db } from 'mongodb';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { gamesRepository } from '@/server/repositories/games';
+import { usersRepository } from '@/server/repositories/users';
 import type { SavedGameInput } from '@/server/validation/games';
 
+import { createTestD1Database, type TestD1Database } from '../helpers/sqliteD1';
+
 describe('gamesRepository', () => {
-  it('updates an existing user game when legacyLocalId is present', async () => {
-    const userId = new ObjectId();
-    const existingId = new ObjectId();
-    const updatedDocument = {
-      _id: existingId,
-      userId,
-      legacyLocalId: 'local-1',
-      date: 1779480000000,
-      pgn: '1. e4 e5',
-      result: 'win',
-      playerColor: 'w',
-      botStrength: 7,
-      coachMessages: 'Good game',
-      moveHistory: [],
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    const findOneAndUpdate = vi.fn().mockResolvedValue({
-      value: updatedDocument,
-      lastErrorObject: { updatedExisting: true },
-      ok: 1,
-    });
-    const insertOne = vi.fn();
-    const db = {
-      collection: vi.fn(() => ({
-        findOneAndUpdate,
-        insertOne,
-      })),
-    } as unknown as Db;
+  let db: TestD1Database | null = null;
 
-    const saved = await gamesRepository(db).save(userId, completedGame());
-
-    expect(saved).toEqual({
-      game: expect.objectContaining({ id: existingId.toHexString() }),
-      created: false,
-    });
-    expect(insertOne).not.toHaveBeenCalled();
-    expect(findOneAndUpdate).toHaveBeenCalledWith(
-      { userId, legacyLocalId: 'local-1' },
-      {
-        $set: expect.objectContaining({
-          date: 1779480000000,
-          pgn: '1. e4 e5',
-          result: 'win',
-          playerColor: 'w',
-          botStrength: 7,
-          coachMessages: 'Good game',
-          moveHistory: [],
-          updatedAt: expect.any(Date),
-        }),
-        $setOnInsert: expect.objectContaining({
-          _id: expect.any(ObjectId),
-          userId,
-          legacyLocalId: 'local-1',
-          createdAt: expect.any(Date),
-        }),
-      },
-      expect.objectContaining({
-        includeResultMetadata: true,
-        returnDocument: 'after',
-        upsert: true,
-      }),
-    );
+  afterEach(() => {
+    db?.close();
+    db = null;
   });
 
-  it('inserts a new game when legacyLocalId has not been seen', async () => {
-    const userId = new ObjectId();
-    const insertedId = new ObjectId();
-    const findOneAndUpdate = vi.fn().mockResolvedValue({
-      value: {
-        _id: insertedId,
-        userId,
-        legacyLocalId: 'local-1',
-        ...completedGame(),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      lastErrorObject: { upserted: insertedId },
-      ok: 1,
-    });
-    const insertOne = vi.fn();
-    const db = {
-      collection: vi.fn(() => ({
-        findOneAndUpdate,
-        insertOne,
-      })),
-    } as unknown as Db;
+  it('inserts once and updates existing user game when legacyLocalId is retried', async () => {
+    db = createTestD1Database();
+    const user = await usersRepository(db).createUser('capablanca', 'hash-123');
+    const repo = gamesRepository(db);
 
-    const saved = await gamesRepository(db).save(userId, completedGame());
-
-    expect(saved.created).toBe(true);
-    expect(saved.game).toEqual(expect.objectContaining({ result: 'win' }));
-    expect(insertOne).not.toHaveBeenCalled();
-    expect(findOneAndUpdate).toHaveBeenCalledWith(
-      {
-        userId,
-        legacyLocalId: 'local-1',
-      },
-      {
-        $set: expect.objectContaining({
-          date: 1779480000000,
-          pgn: '1. e4 e5',
-          result: 'win',
-          playerColor: 'w',
-          botStrength: 7,
-          coachMessages: 'Good game',
-          moveHistory: [],
-          updatedAt: expect.any(Date),
-        }),
-        $setOnInsert: expect.objectContaining({
-          _id: expect.any(ObjectId),
-          userId,
-          legacyLocalId: 'local-1',
-          createdAt: expect.any(Date),
-        }),
-      },
+    const firstSave = await repo.save(user.id, completedGame());
+    expect(firstSave.created).toBe(true);
+    expect(firstSave.game).toEqual(
       expect.objectContaining({
-        includeResultMetadata: true,
-        returnDocument: 'after',
-        upsert: true,
+        pgn: '1. e4 e5',
+        result: 'win',
       }),
     );
+
+    const retrySave = await repo.save(user.id, {
+      ...completedGame(),
+      pgn: '1. e4 e5 2. Nf3 Nc6',
+      coachMessages: 'Updated review',
+    });
+
+    expect(retrySave.created).toBe(false);
+    expect(retrySave.game.id).toBe(firstSave.game.id);
+    expect(retrySave.game.pgn).toBe('1. e4 e5 2. Nf3 Nc6');
+    expect(retrySave.game.coachMessages).toBe('Updated review');
+
+    const games = await repo.list(user.id);
+    expect(games).toHaveLength(1);
   });
 
-  it('inserts games without a legacyLocalId as new rows', async () => {
-    const userId = new ObjectId();
-    const insertOne = vi.fn().mockResolvedValue({ insertedId: new ObjectId() });
-    const findOneAndUpdate = vi.fn();
-    const db = {
-      collection: vi.fn(() => ({
-        findOneAndUpdate,
-        insertOne,
-      })),
-    } as unknown as Db;
-
+  it('inserts games without legacyLocalId as new rows and supports get, patch, and delete', async () => {
+    db = createTestD1Database();
+    const user = await usersRepository(db).createUser('alekhine', 'hash-123');
+    const repo = gamesRepository(db);
     const { id: _legacyId, ...gameWithoutLegacyId } = completedGame();
-    const saved = await gamesRepository(db).save(userId, gameWithoutLegacyId);
 
-    expect(saved.created).toBe(true);
-    expect(findOneAndUpdate).not.toHaveBeenCalled();
-    expect(insertOne).toHaveBeenCalledWith(
-      expect.not.objectContaining({ legacyLocalId: expect.anything() }),
-    );
+    const first = await repo.save(user.id, {
+      ...gameWithoutLegacyId,
+      date: 1779480000000,
+    });
+    const second = await repo.save(user.id, {
+      ...gameWithoutLegacyId,
+      date: 1779480001000,
+      result: 'loss',
+    });
+
+    expect(first.created).toBe(true);
+    expect(second.created).toBe(true);
+    expect(second.game.id).not.toBe(first.game.id);
+
+    const listed = await repo.list(user.id);
+    expect(listed.map((game) => game.id)).toEqual([
+      second.game.id,
+      first.game.id,
+    ]);
+
+    const fetched = await repo.get(user.id, first.game.id);
+    expect(fetched?.result).toBe('win');
+
+    const patched = await repo.patch(user.id, first.game.id, {
+      coachMessages: 'Patched commentary',
+      botStrength: 12,
+    });
+    expect(patched?.coachMessages).toBe('Patched commentary');
+    expect(patched?.botStrength).toBe(12);
+
+    await expect(repo.delete(user.id, first.game.id)).resolves.toBe(true);
+    await expect(repo.delete(user.id, first.game.id)).resolves.toBe(false);
+    await expect(repo.get(user.id, first.game.id)).resolves.toBeNull();
   });
 });
 

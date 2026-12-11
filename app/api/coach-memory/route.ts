@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { NextResponse } from 'next/server';
 
 import { requireCurrentUser } from '@/server/auth/currentUser';
@@ -17,7 +16,7 @@ export async function GET() {
   try {
     const user = await requireCurrentUser();
     const coachMemory = await withDb((db) =>
-      coachMemoryRepository(db).list(new ObjectId(user.id)),
+      coachMemoryRepository(db).list(user.id),
     );
 
     return NextResponse.json({ coachMemory });
@@ -30,7 +29,7 @@ export async function DELETE() {
   try {
     const user = await requireCurrentUser();
     const deletedCount = await withDb((db) =>
-      coachMemoryRepository(db).clear(new ObjectId(user.id)),
+      coachMemoryRepository(db).clear(user.id),
     );
 
     return NextResponse.json({ ok: true, deletedCount });

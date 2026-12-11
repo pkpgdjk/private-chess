@@ -1,24 +1,32 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "private-chess",
-  "main": ".open-next/worker.js",
-  "compatibility_date": "2026-05-23",
-  "compatibility_flags": ["nodejs_compat"],
-  "observability": {
-    "logs": {
-      "enabled": false,
-      "invocation_logs": true
-    }
-  },
-  "secrets": {
-    "required": [
-      "MONGODB_URI",
-      "MONGODB_DB",
-      "AUTH_SESSION_SECRET"
-    ]
-  },
-  "assets": {
-    "directory": ".open-next/assets",
-    "binding": "ASSETS"
-  }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "private-chess",
+	"main": ".open-next/worker.js",
+	"compatibility_date": "2026-05-23",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"observability": {
+		"logs": {
+			"enabled": false,
+			"invocation_logs": true
+		}
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "private-chess",
+			"database_id": "c5937823-3611-4707-829f-222d3356a1df",
+			"migrations_dir": "migrations"
+		}
+	],
+	"secrets": {
+		"required": [
+			"AUTH_SESSION_SECRET"
+		]
+	},
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	}
 }

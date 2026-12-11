@@ -1,29 +1,37 @@
-import { ObjectId, type Db } from 'mongodb';
-
 import { defaultSettings } from '@/constants/settings';
 import { decryptApiKey, encryptApiKey } from '@/server/crypto/apiKeys';
-import { collections } from '@/server/db/collections';
+import type { D1Database } from '@/server/db/types';
 import type { SettingsPatch } from '@/server/validation/settings';
 import type { Settings } from '@/types/chess';
 
 type EncryptedApiKeys = {
-  anthropic?: string;
-  openai?: string;
+  anthropic?: string | null;
+  openai?: string | null;
 };
 
 type StoredSettings = Omit<Settings, 'hasAnthropicKey' | 'hasOpenAIKey'>;
 
-export type UserSettingsDocument = {
-  _id: ObjectId;
-  userId: ObjectId;
-  settings: StoredSettings;
-  encryptedApiKeys?: EncryptedApiKeys;
-  createdAt: Date;
-  updatedAt: Date;
+type UserSettingsRow = {
+  settings_json: string;
+  encrypted_anthropic_key: string | null;
+  encrypted_openai_key: string | null;
 };
 
-function toObjectId(id: ObjectId | string): ObjectId {
-  return typeof id === 'string' ? new ObjectId(id) : id;
+function parseStoredSettings(
+  settingsJson: string | undefined,
+): Partial<Settings> {
+  if (!settingsJson) {
+    return {};
+  }
+
+  try {
+    const parsed = JSON.parse(settingsJson);
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Partial<Settings>)
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 function withDefaults(settings?: Partial<Settings>): Settings {
@@ -64,87 +72,119 @@ function toStoredSettings(settings: Settings): StoredSettings {
   return storedSettings;
 }
 
-export function settingsRepository(db: Db) {
-  const userSettings = db.collection<UserSettingsDocument>(
-    collections.userSettings,
-  );
+export function settingsRepository(db: D1Database) {
+  async function getForUser(userId: string): Promise<Settings> {
+    const row = await db
+      .prepare(
+        `SELECT settings_json, encrypted_anthropic_key, encrypted_openai_key
+         FROM user_settings
+         WHERE user_id = ?
+         LIMIT 1`,
+      )
+      .bind(userId)
+      .first<UserSettingsRow>();
 
-  async function getForUser(userId: ObjectId | string): Promise<Settings> {
-    const objectUserId = toObjectId(userId);
-    const document = await userSettings.findOne({ userId: objectUserId });
-
-    if (document) {
-      return withApiKeyStatus(document.settings, document.encryptedApiKeys);
+    if (row) {
+      return withApiKeyStatus(parseStoredSettings(row.settings_json), {
+        anthropic: row.encrypted_anthropic_key,
+        openai: row.encrypted_openai_key,
+      });
     }
 
     return withApiKeyStatus();
   }
 
   async function patchForUser(
-    userId: ObjectId | string,
+    userId: string,
     patch: SettingsPatch,
   ): Promise<Settings> {
-    const objectUserId = toObjectId(userId);
-    const document = await userSettings.findOne({ userId: objectUserId });
-    const now = new Date();
+    const existingRow = await db
+      .prepare(
+        `SELECT settings_json, encrypted_anthropic_key, encrypted_openai_key
+         FROM user_settings
+         WHERE user_id = ?
+         LIMIT 1`,
+      )
+      .bind(userId)
+      .first<UserSettingsRow>();
+
+    const existingSettings = parseStoredSettings(existingRow?.settings_json);
     const { anthropicApiKey, openaiApiKey, settingsPatch } =
       splitSettingsPatch(patch);
-    const encryptedApiKeys: EncryptedApiKeys = {
-      ...document?.encryptedApiKeys,
-    };
-    const encryptedAnthropicKey = await encryptApiKey(anthropicApiKey);
-    const encryptedOpenAIKey = await encryptApiKey(openaiApiKey);
+    const encryptedAnthropicKey =
+      (await encryptApiKey(anthropicApiKey)) ??
+      existingRow?.encrypted_anthropic_key ??
+      null;
+    const encryptedOpenAIKey =
+      (await encryptApiKey(openaiApiKey)) ??
+      existingRow?.encrypted_openai_key ??
+      null;
 
-    if (encryptedAnthropicKey) {
-      encryptedApiKeys.anthropic = encryptedAnthropicKey;
-    }
-
-    if (encryptedOpenAIKey) {
-      encryptedApiKeys.openai = encryptedOpenAIKey;
-    }
-
-    const settings = withApiKeyStatus({
-      ...document?.settings,
-      ...settingsPatch,
-    }, encryptedApiKeys);
-
-    const setFields: Record<string, unknown> = {
-      settings: toStoredSettings(settings),
-      updatedAt: now,
-    };
-
-    if (encryptedAnthropicKey) {
-      setFields['encryptedApiKeys.anthropic'] = encryptedAnthropicKey;
-    }
-
-    if (encryptedOpenAIKey) {
-      setFields['encryptedApiKeys.openai'] = encryptedOpenAIKey;
-    }
-
-    await userSettings.updateOne(
-      { userId: objectUserId },
+    const settings = withApiKeyStatus(
       {
-        $set: setFields,
-        $setOnInsert: {
-          _id: new ObjectId(),
-          userId: objectUserId,
-          createdAt: now,
-        },
+        ...existingSettings,
+        ...settingsPatch,
       },
-      { upsert: true },
+      {
+        anthropic: encryptedAnthropicKey,
+        openai: encryptedOpenAIKey,
+      },
     );
+
+    const nowIso = new Date().toISOString();
+
+    await db
+      .prepare(
+        `INSERT INTO user_settings (
+           id,
+           user_id,
+           settings_json,
+           encrypted_anthropic_key,
+           encrypted_openai_key,
+           created_at,
+           updated_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           settings_json = excluded.settings_json,
+           encrypted_anthropic_key = COALESCE(excluded.encrypted_anthropic_key, user_settings.encrypted_anthropic_key),
+           encrypted_openai_key = COALESCE(excluded.encrypted_openai_key, user_settings.encrypted_openai_key),
+           updated_at = excluded.updated_at`,
+      )
+      .bind(
+        globalThis.crypto.randomUUID(),
+        userId,
+        JSON.stringify(toStoredSettings(settings)),
+        encryptedAnthropicKey,
+        encryptedOpenAIKey,
+        nowIso,
+        nowIso,
+      )
+      .run();
 
     return settings;
   }
 
   async function getProviderApiKey(
-    userId: ObjectId | string,
+    userId: string,
     provider: keyof EncryptedApiKeys,
   ): Promise<string | null> {
-    const objectUserId = toObjectId(userId);
-    const document = await userSettings.findOne({ userId: objectUserId });
+    const row = await db
+      .prepare(
+        `SELECT encrypted_anthropic_key, encrypted_openai_key
+         FROM user_settings
+         WHERE user_id = ?
+         LIMIT 1`,
+      )
+      .bind(userId)
+      .first<Pick<UserSettingsRow, 'encrypted_anthropic_key' | 'encrypted_openai_key'>>();
 
-    return decryptApiKey(document?.encryptedApiKeys?.[provider]);
+    const encrypted =
+      provider === 'anthropic'
+        ? row?.encrypted_anthropic_key
+        : row?.encrypted_openai_key;
+
+    return decryptApiKey(encrypted);
   }
 
   return {

@@ -49,13 +49,13 @@ export async function POST(request: Request) {
   const token = createSessionToken();
   const tokenHash = await hashSessionToken(token);
 
-  await createSession(user._id, tokenHash);
-  await markLogin(user._id);
+  await createSession(user.id, tokenHash);
+  await markLogin(user.id);
   await setSessionCookie(token);
 
   return NextResponse.json({
     user: {
-      id: user._id.toHexString(),
+      id: user.id,
       username: user.username,
     },
   });

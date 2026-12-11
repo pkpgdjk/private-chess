@@ -1,8 +1,7 @@
-import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requireCurrentUserMock = vi.hoisted(() => vi.fn());
-const getDbMock = vi.hoisted(() => vi.fn());
+const withDbMock = vi.hoisted(() => vi.fn());
 const saveMock = vi.hoisted(() => vi.fn());
 const recordGameMock = vi.hoisted(() => vi.fn());
 
@@ -11,7 +10,7 @@ vi.mock('@/server/auth/currentUser', () => ({
 }));
 
 vi.mock('@/server/db/client', () => ({
-  getDb: getDbMock,
+  withDb: withDbMock,
 }));
 
 vi.mock('@/server/repositories/games', () => ({
@@ -30,10 +29,12 @@ describe('POST /api/games', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     requireCurrentUserMock.mockResolvedValue({
-      id: new ObjectId().toHexString(),
+      id: 'user-1',
       username: 'capablanca',
     });
-    getDbMock.mockResolvedValue({});
+    withDbMock.mockImplementation(
+      (operation: (db: unknown) => Promise<unknown>) => operation({}),
+    );
     saveMock.mockResolvedValue({
       game: savedGame(),
       created: true,
@@ -96,7 +97,7 @@ describe('POST /api/games', () => {
 
 function savedGame() {
   return {
-    id: new ObjectId().toHexString(),
+    id: 'game-1',
     date: 1779480000000,
     pgn: '1. e4 e5',
     result: 'win',

@@ -1,62 +1,79 @@
-import { ObjectId, type Db } from 'mongodb';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { settingsRepository } from '@/server/repositories/settings';
+import { usersRepository } from '@/server/repositories/users';
+
+import { createTestD1Database, type TestD1Database } from '../helpers/sqliteD1';
 
 describe('settingsRepository API key storage', () => {
-  it('stores provider API keys encrypted and returns only saved-key status', async () => {
-    const userId = new ObjectId();
-    const findOne = vi.fn().mockResolvedValue(null);
-    const updateOne = vi.fn();
-    const db = {
-      collection: vi.fn(() => ({
-        findOne,
-        updateOne,
-      })),
-    } as unknown as Db;
+  let db: TestD1Database | null = null;
 
-    const settings = await settingsRepository(db).patchForUser(userId, {
-      openaiApiKey: 'sk-user-openai',
-    });
-
-    expect(settings.hasOpenAIKey).toBe(true);
-    expect(settings).not.toHaveProperty('openaiApiKey');
-    expect(updateOne).toHaveBeenCalledWith(
-      { userId },
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          'encryptedApiKeys.openai': expect.not.stringContaining('sk-user-openai'),
-        }),
-      }),
-      { upsert: true },
-    );
+  afterEach(() => {
+    db?.close();
+    db = null;
   });
 
-  it('reports saved API keys without exposing encrypted values in settings', async () => {
-    const userId = new ObjectId();
-    const findOne = vi.fn().mockResolvedValue({
-      _id: new ObjectId(),
-      userId,
-      settings: {},
-      encryptedApiKeys: {
-        anthropic: 'v1:stored-anthropic-key',
-      },
-      createdAt: new Date(),
-      updatedAt: new Date(),
+  it('stores provider API keys encrypted and returns only saved-key status', async () => {
+    db = createTestD1Database();
+    const user = await usersRepository(db).createUser('fischer', 'hash-123');
+    const repo = settingsRepository(db);
+
+    const updated = await repo.patchForUser(user.id, {
+      openaiApiKey: 'sk-user-openai',
+      coachLanguage: 'th',
     });
-    const updateOne = vi.fn();
-    const db = {
-      collection: vi.fn(() => ({
-        findOne,
-        updateOne,
-      })),
-    } as unknown as Db;
 
-    const settings = await settingsRepository(db).getForUser(userId);
+    expect(updated.hasOpenAIKey).toBe(true);
+    expect(updated.hasAnthropicKey).toBe(false);
+    expect(updated.coachLanguage).toBe('th');
+    expect(updated).not.toHaveProperty('openaiApiKey');
 
-    expect(settings.hasAnthropicKey).toBe(true);
-    expect(settings.hasOpenAIKey).toBe(false);
-    expect(settings).not.toHaveProperty('anthropicApiKey');
-    expect(updateOne).not.toHaveBeenCalled();
+    const rawRow = db.sqlite
+      .prepare(
+        'SELECT settings_json, encrypted_openai_key, encrypted_anthropic_key FROM user_settings WHERE user_id = ?',
+      )
+      .get(user.id) as {
+      settings_json: string;
+      encrypted_openai_key: string | null;
+      encrypted_anthropic_key: string | null;
+    };
+
+    expect(rawRow.encrypted_openai_key).toBeTruthy();
+    expect(rawRow.encrypted_openai_key).not.toContain('sk-user-openai');
+    expect(rawRow.encrypted_anthropic_key).toBeNull();
+    expect(rawRow.settings_json).not.toContain('sk-user-openai');
+
+    await expect(repo.getProviderApiKey(user.id, 'openai')).resolves.toBe(
+      'sk-user-openai',
+    );
+    await expect(
+      repo.getProviderApiKey(user.id, 'anthropic'),
+    ).resolves.toBeNull();
+  });
+
+  it('preserves existing encrypted keys across partial patches', async () => {
+    db = createTestD1Database();
+    const user = await usersRepository(db).createUser('tal', 'hash-123');
+    const repo = settingsRepository(db);
+
+    await repo.patchForUser(user.id, {
+      anthropicApiKey: 'sk-ant-user',
+    });
+
+    const afterPartial = await repo.patchForUser(user.id, {
+      botStrength: 15,
+    });
+
+    expect(afterPartial.hasAnthropicKey).toBe(true);
+    expect(afterPartial.hasOpenAIKey).toBe(false);
+    expect(afterPartial.botStrength).toBe(15);
+    expect(afterPartial).not.toHaveProperty('anthropicApiKey');
+
+    const fetched = await repo.getForUser(user.id);
+    expect(fetched.hasAnthropicKey).toBe(true);
+    expect(fetched.botStrength).toBe(15);
+    await expect(repo.getProviderApiKey(user.id, 'anthropic')).resolves.toBe(
+      'sk-ant-user',
+    );
   });
 });

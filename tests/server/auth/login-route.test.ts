@@ -32,7 +32,7 @@ describe('POST /api/auth/login', () => {
     vi.clearAllMocks();
 
     findByUsernameMock.mockResolvedValue({
-      _id: { toHexString: () => 'user-id' },
+      id: 'user-id',
       username: 'capablanca',
       passwordHash: 'stored-password-hash',
       disabled: false,
@@ -71,12 +71,10 @@ describe('POST /api/auth/login', () => {
       'stored-password-hash',
     );
     expect(createSessionMock).toHaveBeenCalledWith(
-      { toHexString: expect.any(Function) },
+      'user-id',
       'hashed-session-token',
     );
-    expect(markLoginMock).toHaveBeenCalledWith({
-      toHexString: expect.any(Function),
-    });
+    expect(markLoginMock).toHaveBeenCalledWith('user-id');
     expect(setSessionCookieMock).toHaveBeenCalledWith('raw-session-token');
   });
 

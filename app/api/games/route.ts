@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { NextResponse } from 'next/server';
 
 import { requireCurrentUser } from '@/server/auth/currentUser';
@@ -30,7 +29,7 @@ export async function GET() {
   try {
     const user = await requireCurrentUser();
     const games = await withDb((db) =>
-      gamesRepository(db).list(new ObjectId(user.id)),
+      gamesRepository(db).list(user.id),
     );
 
     return NextResponse.json({ games });
@@ -51,7 +50,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = new ObjectId(user.id);
+    const userId = user.id;
     const { coachMemory, game } = await withDb(async (db) => {
       const savedGame = await gamesRepository(db).save(userId, parsedGame.data);
       const { game } = savedGame;

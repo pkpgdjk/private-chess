@@ -1,57 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const connectMock = vi.hoisted(() => vi.fn());
-const closeMock = vi.hoisted(() => vi.fn());
-const mongoClientMock = vi.hoisted(() => vi.fn());
+const getCloudflareContextMock = vi.hoisted(() => vi.fn());
 
-vi.mock('mongodb', () => ({
-  MongoClient: mongoClientMock,
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: getCloudflareContextMock,
 }));
 
-describe('getMongoClient', () => {
+describe('D1 client', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
-
-    mongoClientMock.mockImplementation(function MockMongoClient() {
-      return {
-      close: closeMock,
-      connect: connectMock,
-      db: vi.fn(),
-      };
-    });
   });
 
-  it('clears a rejected cached connection so the next call can retry', async () => {
-    const connectionError = new Error('connection failed');
-    connectMock.mockRejectedValue(connectionError);
+  it('returns env.DB from getCloudflareContext', async () => {
+    const fakeDb = { prepare: vi.fn(), batch: vi.fn() };
+    getCloudflareContextMock.mockResolvedValue({ env: { DB: fakeDb } });
 
-    const { getMongoClient } = await import('@/server/db/client');
+    const { getDb, withDb } = await import('@/server/db/client');
 
-    await expect(getMongoClient()).rejects.toThrow('connection failed');
-    await expect(getMongoClient()).rejects.toThrow('connection failed');
-
-    expect(mongoClientMock).toHaveBeenCalledTimes(2);
-    expect(connectMock).toHaveBeenCalledTimes(2);
+    await expect(getDb()).resolves.toBe(fakeDb);
+    await expect(withDb(async (db) => db)).resolves.toBe(fakeDb);
+    expect(getCloudflareContextMock).toHaveBeenCalledWith({ async: true });
   });
 
-  it('closes the cached client and clears it for the next connection', async () => {
-    const client = {
-      close: closeMock,
-      db: vi.fn(),
-    };
-    connectMock.mockResolvedValue(client);
+  it('throws when the D1 binding is missing', async () => {
+    getCloudflareContextMock.mockResolvedValue({ env: {} });
 
-    const { closeMongoClient, getMongoClient } = await import(
-      '@/server/db/client'
+    const { getDb } = await import('@/server/db/client');
+
+    await expect(getDb()).rejects.toThrow(
+      'Cloudflare D1 binding "DB" is not configured',
     );
-
-    await expect(getMongoClient()).resolves.toBe(client);
-    await closeMongoClient();
-    await expect(getMongoClient()).resolves.toBe(client);
-
-    expect(closeMock).toHaveBeenCalledTimes(1);
-    expect(mongoClientMock).toHaveBeenCalledTimes(2);
-    expect(connectMock).toHaveBeenCalledTimes(2);
   });
 });

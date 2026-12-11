@@ -1,40 +1,21 @@
-import { MongoClient, type Db } from 'mongodb';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 
-import { getEnv } from './env';
+import type { D1Database } from './types';
 
-export function getMongoClient(): Promise<MongoClient> {
-  const env = getEnv();
-  const client = new MongoClient(env.MONGODB_URI, {
-    maxPoolSize: 1,
-    minPoolSize: 0,
-    maxIdleTimeMS: 1000,
-    serverSelectionTimeoutMS: 5000,
-    serverMonitoringMode: 'poll',
-  });
+export async function getDb(): Promise<D1Database> {
+  const { env } = await getCloudflareContext({ async: true });
+  const db = (env as { DB?: D1Database }).DB;
 
-  return client.connect();
-}
+  if (!db) {
+    throw new Error('Cloudflare D1 binding "DB" is not configured');
+  }
 
-export async function closeMongoClient(): Promise<void> {
-  return Promise.resolve();
-}
-
-export async function getDb(): Promise<Db> {
-  const env = getEnv();
-  const client = await getMongoClient();
-
-  return client.db(env.MONGODB_DB);
+  return db;
 }
 
 export async function withDb<T>(
-  operation: (db: Db) => Promise<T>,
+  operation: (db: D1Database) => Promise<T>,
 ): Promise<T> {
-  const env = getEnv();
-  const client = await getMongoClient();
-
-  try {
-    return await operation(client.db(env.MONGODB_DB));
-  } finally {
-    await client.close();
-  }
+  const db = await getDb();
+  return operation(db);
 }

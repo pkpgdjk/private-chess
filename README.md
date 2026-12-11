@@ -1,6 +1,6 @@
 # Private Chess
 
-Private Chess is a Next.js chess trainer with a custom username/password login, MongoDB persistence, a mobile-first web board, browser Stockfish, and server-side AI coach routes for Anthropic or OpenAI.
+Private Chess is a Next.js chess trainer with a custom username/password login, Cloudflare D1 persistence, a mobile-first web board, browser Stockfish, and server-side AI coach routes for Anthropic or OpenAI.
 
 It is installable as a PWA. The PWA is online-only: it registers a service worker for installability but does not cache pages or provide offline gameplay.
 
@@ -8,7 +8,7 @@ It is installable as a PWA. The PWA is online-only: it registers a service worke
 
 - Next.js App Router
 - Cloudflare Workers via OpenNext
-- MongoDB Atlas
+- Cloudflare D1 (SQLite)
 - Custom session auth
 - `chess.js`, Zustand, Vitest
 - Anthropic Messages API and OpenAI Responses API from server routes only
@@ -30,18 +30,16 @@ Use Node 22 or newer.
 cp .env.example .env.local
 ```
 
-Set at least:
+Set:
 
 ```text
-MONGODB_URI=mongodb+srv://...
-MONGODB_DB=private_chess
 AUTH_SESSION_SECRET=replace-with-at-least-32-characters
 ```
 
-3. Create MongoDB indexes:
+3. Apply local D1 migrations:
 
 ```bash
-npm run db:indexes
+npm run db:migrate:local
 ```
 
 4. Create a local user:
@@ -70,18 +68,20 @@ npm run lint
 npm run test
 ```
 
-User management:
+User management (defaults to local D1; pass `--remote` to target the Cloudflare D1 database):
 
 ```bash
-npm run user:create -- <username>
-npm run user:reset-password -- <username>
-npm run user:disable -- <username>
+npm run user:create -- <username> [--remote]
+npm run user:reset-password -- <username> [--remote]
+npm run user:disable -- <username> [--remote]
 ```
 
-Database setup:
+Database setup and types:
 
 ```bash
-npm run db:indexes
+npm run db:migrate:local
+npm run db:migrate:remote
+npm run cf-typegen
 ```
 
 ## Deploy To Cloudflare Workers
@@ -90,23 +90,36 @@ This project is configured for Cloudflare Workers through OpenNext, not Cloudfla
 
 ### One-time Cloudflare setup
 
-Log in locally:
+1. Log in locally:
 
 ```bash
 npx wrangler login
 ```
 
-Create a production secrets file. This file is ignored by git:
+2. Create a Cloudflare D1 database:
+
+```bash
+npx wrangler d1 create private-chess
+```
+
+Copy the returned `database_id` into `wrangler.jsonc` under `d1_databases[0].database_id`.
+
+3. Apply D1 migrations remotely and create your user:
+
+```bash
+npm run db:migrate:remote
+npm run user:create -- <username> --remote
+```
+
+4. Create a production secrets file. This file is ignored by git:
 
 ```bash
 cat > .env.production <<'EOF'
-MONGODB_URI=mongodb+srv://...
-MONGODB_DB=private_chess
 AUTH_SESSION_SECRET=replace-with-at-least-32-characters
 EOF
 ```
 
-Deploy once with the secrets file:
+5. Deploy once with the secrets file:
 
 ```bash
 ./node_modules/.bin/opennextjs-cloudflare build
@@ -134,12 +147,10 @@ npm run deploy
 The Worker declares these required Cloudflare secrets in `wrangler.jsonc`:
 
 ```text
-MONGODB_URI
-MONGODB_DB
 AUTH_SESSION_SECRET
 ```
 
-Each user saves their own Anthropic or OpenAI key in Settings. Keys are encrypted with `AUTH_SESSION_SECRET` before they are stored in MongoDB, and API responses only return saved-key status.
+Each user saves their own Anthropic or OpenAI key in Settings. Keys are encrypted with `AUTH_SESSION_SECRET` before they are stored in D1, and API responses only return saved-key status.
 
 ### GitHub Actions deploy
 
@@ -150,12 +161,10 @@ Add these GitHub secrets under repository secrets or the `production` environmen
 ```text
 CLOUDFLARE_ACCOUNT_ID
 CLOUDFLARE_API_TOKEN
-MONGODB_URI
-MONGODB_DB
 AUTH_SESSION_SECRET
 ```
 
-The workflow installs dependencies, runs server-side checks, builds the OpenNext Worker, writes a temporary `.wrangler-secrets.env` file from GitHub secrets, and deploys with:
+Make sure `wrangler.jsonc` already has the real `database_id` (not the `00000000-0000-0000-0000-000000000000` local placeholder). The workflow installs dependencies, runs server-side checks, builds the OpenNext Worker, applies remote D1 migrations, writes a temporary `.wrangler-secrets.env` file from GitHub secrets, and deploys with:
 
 ```bash
 wrangler deploy --secrets-file .wrangler-secrets.env
@@ -170,11 +179,13 @@ app/
   (app)/              Protected app pages
   (public)/login      Login flow
   api/                Auth, settings, game, coach routes
+migrations/           Cloudflare D1 SQL migrations
+scripts/              User management and D1 CLI helpers
 src/
   client/             Browser API helpers and Zustand stores
   components/web/     Web UI, board, cards, settings
   engine/             chess.js helpers and Stockfish worker client
-  server/             Auth, MongoDB, repositories, AI providers
+  server/             Auth, D1, repositories, AI providers
   types/              Shared chess and settings types
 tests/
   server/             Vitest server tests
@@ -184,5 +195,4 @@ tests/
 
 - There is no public registration. Use the local user CLI to add accounts.
 - The app is mobile-first but also supports desktop.
-- MongoDB Atlas free tier is enough for local/private use.
 - The browser Stockfish worker uses cross-origin isolation headers configured in `next.config.ts`.

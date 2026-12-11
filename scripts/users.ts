@@ -2,19 +2,27 @@ import { stdin as input, stdout as output } from 'node:process';
 import type { Readable, Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 
+import { createWranglerD1Client } from './d1-cli';
 import { loadLocalEnv } from './load-env';
 import { hashPassword } from '../src/server/auth/password';
-import { closeMongoClient } from '../src/server/db/client';
-import {
-  createUser,
-  disable as disableUser,
-  findByUsername,
-  setPassword,
-} from '../src/server/repositories/users';
+import { usersRepository } from '../src/server/repositories/users';
 
 loadLocalEnv();
 
-type Command = 'create' | 'reset-password' | 'disable';
+const DEFAULT_DATABASE_NAME = 'private-chess';
+
+export type Command = 'create' | 'reset-password' | 'disable';
+
+export type ParsedUsersCliArgs =
+  | { help: true }
+  | {
+      help: false;
+      command: Command;
+      username: string;
+      remote: boolean;
+      databaseName: string;
+      persistTo?: string;
+    };
 
 type PasswordPromptInput = Readable & {
   isTTY?: boolean;
@@ -28,14 +36,18 @@ type PasswordPromptOptions = {
 
 function printHelp() {
   console.log(`Usage:
-  npm run user:create -- <username>
-  npm run user:reset-password -- <username>
-  npm run user:disable -- <username>
+  npm run user:create -- <username> [--local | --remote] [--db <name>]
+  npm run user:reset-password -- <username> [--local | --remote] [--db <name>]
+  npm run user:disable -- <username> [--local | --remote] [--db <name>]
 
-Environment:
-  MONGODB_URI           MongoDB connection string
-  MONGODB_DB            Database name, defaults to private_chess
-  AUTH_SESSION_SECRET   Secret used by auth helpers`);
+Options:
+  --local              Target local Wrangler D1 state (default)
+  --remote             Target remote Cloudflare D1 database
+  --db <name>          D1 database name, defaults to ${DEFAULT_DATABASE_NAME}
+  --persist-to <dir>   Custom local Wrangler persistence directory
+
+Authentication for --remote:
+  Run \`npx wrangler login\` or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.`);
 }
 
 function readCommand(value: string | undefined): Command | null {
@@ -58,6 +70,105 @@ function readUsername(value: string | undefined): string {
   }
 
   return username;
+}
+
+function readFlagValue(
+  argv: string[],
+  index: number,
+  flag: string,
+): { value: string; nextIndex: number } {
+  const arg = argv[index] ?? '';
+  const equalsPrefix = `${flag}=`;
+
+  if (arg.startsWith(equalsPrefix)) {
+    const value = arg.slice(equalsPrefix.length).trim();
+
+    if (!value) {
+      throw new Error(`Missing value for ${flag}`);
+    }
+
+    return { value, nextIndex: index };
+  }
+
+  const nextValue = argv[index + 1]?.trim();
+
+  if (!nextValue || nextValue.startsWith('-')) {
+    throw new Error(`Missing value for ${flag}`);
+  }
+
+  return { value: nextValue, nextIndex: index + 1 };
+}
+
+export function parseUsersCliArgs(argv: string[]): ParsedUsersCliArgs {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    return { help: true };
+  }
+
+  let remote: boolean | undefined;
+  let databaseName = DEFAULT_DATABASE_NAME;
+  let persistTo: string | undefined;
+  const positional: string[] = [];
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+
+    if (arg === '--remote') {
+      if (remote === false) {
+        throw new Error('Cannot specify both --local and --remote');
+      }
+      remote = true;
+      continue;
+    }
+
+    if (arg === '--local') {
+      if (remote === true) {
+        throw new Error('Cannot specify both --local and --remote');
+      }
+      remote = false;
+      continue;
+    }
+
+    if (arg === '--db' || arg.startsWith('--db=')) {
+      const parsed = readFlagValue(argv, index, '--db');
+      databaseName = parsed.value;
+      index = parsed.nextIndex;
+      continue;
+    }
+
+    if (arg === '--persist-to' || arg.startsWith('--persist-to=')) {
+      const parsed = readFlagValue(argv, index, '--persist-to');
+      persistTo = parsed.value;
+      index = parsed.nextIndex;
+      continue;
+    }
+
+    if (arg.startsWith('-')) {
+      throw new Error(`Unknown option: ${arg}`);
+    }
+
+    positional.push(arg);
+  }
+
+  if (positional.length > 2) {
+    throw new Error(`Unexpected argument: ${positional[2]}`);
+  }
+
+  const command = readCommand(positional[0]);
+
+  if (!command) {
+    throw new Error('Unknown command');
+  }
+
+  const username = readUsername(positional[1]);
+
+  return {
+    help: false,
+    command,
+    username,
+    remote: remote ?? false,
+    databaseName,
+    ...(persistTo ? { persistTo } : {}),
+  };
 }
 
 export function promptPassword(
@@ -131,8 +242,11 @@ export function promptPassword(
   });
 }
 
-async function create(username: string): Promise<void> {
-  const existingUser = await findByUsername(username);
+async function create(
+  users: ReturnType<typeof usersRepository>,
+  username: string,
+): Promise<void> {
+  const existingUser = await users.findByUsername(username);
 
   if (existingUser) {
     throw new Error(`User "${username}" already exists`);
@@ -140,13 +254,16 @@ async function create(username: string): Promise<void> {
 
   const password = await promptPassword('Password: ');
   const passwordHash = await hashPassword(password);
-  const user = await createUser(username, passwordHash);
+  const user = await users.createUser(username, passwordHash);
 
   console.log(`created user ${user.username}`);
 }
 
-async function resetPassword(username: string): Promise<void> {
-  const user = await findByUsername(username);
+async function resetPassword(
+  users: ReturnType<typeof usersRepository>,
+  username: string,
+): Promise<void> {
+  const user = await users.findByUsername(username);
 
   if (!user) {
     throw new Error(`User "${username}" was not found`);
@@ -154,49 +271,59 @@ async function resetPassword(username: string): Promise<void> {
 
   const password = await promptPassword('New password: ');
   const passwordHash = await hashPassword(password);
-  await setPassword(user._id, passwordHash);
+  await users.setPassword(user.id, passwordHash);
 
   console.log(`reset password for ${user.username}`);
 }
 
-async function disable(username: string): Promise<void> {
-  const user = await findByUsername(username);
+async function disable(
+  users: ReturnType<typeof usersRepository>,
+  username: string,
+): Promise<void> {
+  const user = await users.findByUsername(username);
 
   if (!user) {
     throw new Error(`User "${username}" was not found`);
   }
 
-  await disableUser(user._id);
+  await users.disable(user.id);
 
   console.log(`disabled user ${user.username}`);
 }
 
 async function main() {
-  if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  let parsedArgs: ParsedUsersCliArgs;
+
+  try {
+    parsedArgs = parseUsersCliArgs(process.argv.slice(2));
+  } catch (error: unknown) {
+    printHelp();
+    throw error;
+  }
+
+  if (parsedArgs.help) {
     printHelp();
     return;
   }
 
-  const command = readCommand(process.argv[2]);
+  const db = createWranglerD1Client({
+    databaseName: parsedArgs.databaseName,
+    remote: parsedArgs.remote,
+    persistTo: parsedArgs.persistTo,
+  });
+  const users = usersRepository(db);
 
-  if (!command) {
-    printHelp();
-    throw new Error('Unknown command');
-  }
-
-  const username = readUsername(process.argv[3]);
-
-  if (command === 'create') {
-    await create(username);
+  if (parsedArgs.command === 'create') {
+    await create(users, parsedArgs.username);
     return;
   }
 
-  if (command === 'reset-password') {
-    await resetPassword(username);
+  if (parsedArgs.command === 'reset-password') {
+    await resetPassword(users, parsedArgs.username);
     return;
   }
 
-  await disable(username);
+  await disable(users, parsedArgs.username);
 }
 
 async function run() {
@@ -214,13 +341,6 @@ async function run() {
 
     console.error(error);
     process.exitCode = 1;
-  } finally {
-    try {
-      await closeMongoClient();
-    } catch (error: unknown) {
-      console.error(error);
-      process.exitCode = 1;
-    }
   }
 }
 

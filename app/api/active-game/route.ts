@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { NextResponse } from 'next/server';
 
 import { requireCurrentUser } from '@/server/auth/currentUser';
@@ -26,7 +25,7 @@ export async function GET() {
   try {
     const user = await requireCurrentUser();
     const activeGame = await withDb((db) =>
-      activeGamesRepository(db).get(new ObjectId(user.id)),
+      activeGamesRepository(db).get(user.id),
     );
 
     return NextResponse.json({ activeGame });
@@ -49,7 +48,7 @@ export async function PUT(request: Request) {
 
     const activeGame = await withDb((db) =>
       activeGamesRepository(db).put(
-        new ObjectId(user.id),
+        user.id,
         parsedActiveGame.data,
       ),
     );
@@ -64,7 +63,7 @@ export async function DELETE() {
   try {
     const user = await requireCurrentUser();
     await withDb((db) =>
-      activeGamesRepository(db).delete(new ObjectId(user.id)),
+      activeGamesRepository(db).delete(user.id),
     );
 
     return NextResponse.json({ ok: true });

@@ -1,10 +1,13 @@
-export const collections = {
+export const tables = {
   users: 'users',
   sessions: 'sessions',
-  userSettings: 'userSettings',
+  userSettings: 'user_settings',
   games: 'games',
-  activeGames: 'activeGames',
-  coachMemory: 'coachMemory',
+  activeGames: 'active_games',
+  coachMemory: 'coach_memory',
 } as const;
 
-export type CollectionName = keyof typeof collections;
+export const collections = tables;
+
+export type TableName = keyof typeof tables;
+export type CollectionName = TableName;

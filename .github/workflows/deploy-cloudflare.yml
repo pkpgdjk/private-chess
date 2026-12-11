@@ -29,26 +29,34 @@ jobs:
       - run: npm test
       - run: npm run lint
 
+      - name: Check Cloudflare D1 database ID
+        shell: bash
+        run: |
+          if grep -q '"00000000-0000-0000-0000-000000000000"' wrangler.jsonc; then
+            echo "::error::wrangler.jsonc still contains the placeholder D1 database_id. Run 'npx wrangler d1 create private-chess' and set the real database_id before deploying."
+            exit 1
+          fi
+
       - name: Build OpenNext Worker
         run: ./node_modules/.bin/opennextjs-cloudflare build
+
+      - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: ./node_modules/.bin/wrangler d1 migrations apply private-chess --remote
 
       - name: Write Worker secrets file
         shell: bash
         env:
-          MONGODB_URI: ${{ secrets.MONGODB_URI }}
-          MONGODB_DB: ${{ secrets.MONGODB_DB }}
           AUTH_SESSION_SECRET: ${{ secrets.AUTH_SESSION_SECRET }}
         run: |
-          for name in MONGODB_URI MONGODB_DB AUTH_SESSION_SECRET; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing GitHub secret: ${name}"
-              exit 1
-            fi
-          done
+          if [ -z "$AUTH_SESSION_SECRET" ]; then
+            echo "::error::Missing GitHub secret: AUTH_SESSION_SECRET"
+            exit 1
+          fi
 
           {
-            printf 'MONGODB_URI=%s\n' "$MONGODB_URI"
-            printf 'MONGODB_DB=%s\n' "$MONGODB_DB"
             printf 'AUTH_SESSION_SECRET=%s\n' "$AUTH_SESSION_SECRET"
           } > .wrangler-secrets.env
 

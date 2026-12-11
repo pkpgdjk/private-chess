@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { loadLocalEnv } from '../../../scripts/load-env';
 
-const envKeys = ['MONGODB_URI', 'MONGODB_DB', 'AUTH_SESSION_SECRET'];
+const envKeys = [
+  'AUTH_SESSION_SECRET',
+  'CLOUDFLARE_ACCOUNT_ID',
+  'CLOUDFLARE_API_TOKEN',
+];
 const originalCwd = process.cwd();
 const originalEnv = new Map(
   envKeys.map((key) => [key, process.env[key]] as const),
@@ -39,8 +43,8 @@ describe('loadLocalEnv', () => {
       writeFileSync(
         join(directory, '.env.local'),
         [
-          'MONGODB_URI="mongodb+srv://user:password@example/private_chess"',
-          "MONGODB_DB='private_chess'",
+          'CLOUDFLARE_ACCOUNT_ID="account-123"',
+          "CLOUDFLARE_API_TOKEN='token-456'",
           'AUTH_SESSION_SECRET=replace-with-at-least-32-characters',
         ].join('\n'),
       );
@@ -48,14 +52,13 @@ describe('loadLocalEnv', () => {
 
       loadLocalEnv();
 
-      expect(process.env.MONGODB_URI).toBe(
-        'mongodb+srv://user:password@example/private_chess',
-      );
-      expect(process.env.MONGODB_DB).toBe('private_chess');
+      expect(process.env.CLOUDFLARE_ACCOUNT_ID).toBe('account-123');
+      expect(process.env.CLOUDFLARE_API_TOKEN).toBe('token-456');
       expect(process.env.AUTH_SESSION_SECRET).toBe(
         'replace-with-at-least-32-characters',
       );
     } finally {
+      process.chdir(originalCwd);
       rmSync(directory, { recursive: true, force: true });
     }
   });
@@ -64,17 +67,20 @@ describe('loadLocalEnv', () => {
     const directory = mkdtempSync(join(tmpdir(), 'private-chess-env-'));
 
     try {
-      process.env.MONGODB_URI = 'mongodb://exported';
+      process.env.AUTH_SESSION_SECRET = 'exported-secret-at-least-32-chars';
       writeFileSync(
         join(directory, '.env.local'),
-        'MONGODB_URI=mongodb://from-file',
+        'AUTH_SESSION_SECRET=from-file-secret-at-least-32-chars',
       );
       process.chdir(directory);
 
       loadLocalEnv();
 
-      expect(process.env.MONGODB_URI).toBe('mongodb://exported');
+      expect(process.env.AUTH_SESSION_SECRET).toBe(
+        'exported-secret-at-least-32-chars',
+      );
     } finally {
+      process.chdir(originalCwd);
       rmSync(directory, { recursive: true, force: true });
     }
   });

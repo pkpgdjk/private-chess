@@ -1,65 +1,79 @@
-import { ObjectId, type Db } from 'mongodb';
-
-import { collections } from '@/server/db/collections';
+import type { D1Database } from '@/server/db/types';
 import type { ActiveGameInput } from '@/server/validation/games';
 import type { MoveNode } from '@/types/chess';
 
-export interface ActiveGameDocument {
-  _id: ObjectId;
-  userId: ObjectId;
-  history: MoveNode[];
-  playerColor: 'w' | 'b';
-  currentMoveIndex: number;
-  updatedAt: number;
-}
+type ActiveGameRow = {
+  history_json: string;
+  player_color: 'w' | 'b';
+  current_move_index: number;
+  updated_at: number;
+};
 
-export function activeGamesRepository(db: Db) {
-  const activeGames = db.collection<ActiveGameDocument>(
-    collections.activeGames,
-  );
+export function activeGamesRepository(db: D1Database) {
+  async function get(userId: string): Promise<ActiveGameInput | null> {
+    const row = await db
+      .prepare(
+        `SELECT history_json, player_color, current_move_index, updated_at
+         FROM active_games
+         WHERE user_id = ?
+         LIMIT 1`,
+      )
+      .bind(userId)
+      .first<ActiveGameRow>();
 
-  async function get(userId: ObjectId): Promise<ActiveGameInput | null> {
-    const document = await activeGames.findOne({ userId });
-
-    if (!document) {
+    if (!row) {
       return null;
     }
 
     return {
-      history: document.history,
-      playerColor: document.playerColor,
-      currentMoveIndex: document.currentMoveIndex,
-      updatedAt: document.updatedAt,
+      history: JSON.parse(row.history_json) as MoveNode[],
+      playerColor: row.player_color,
+      currentMoveIndex: row.current_move_index,
+      updatedAt: row.updated_at,
     };
   }
 
   async function put(
-    userId: ObjectId,
+    userId: string,
     record: ActiveGameInput,
   ): Promise<ActiveGameInput> {
-    await activeGames.updateOne(
-      { userId },
-      {
-        $set: {
-          history: record.history,
-          playerColor: record.playerColor,
-          currentMoveIndex: record.currentMoveIndex,
-          updatedAt: record.updatedAt,
-          userId,
-        },
-        $setOnInsert: {
-          _id: new ObjectId(),
-        },
-      },
-      { upsert: true },
-    );
+    await db
+      .prepare(
+        `INSERT INTO active_games (
+           id,
+           user_id,
+           history_json,
+           player_color,
+           current_move_index,
+           updated_at
+         )
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           history_json = excluded.history_json,
+           player_color = excluded.player_color,
+           current_move_index = excluded.current_move_index,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(
+        globalThis.crypto.randomUUID(),
+        userId,
+        JSON.stringify(record.history),
+        record.playerColor,
+        record.currentMoveIndex,
+        record.updatedAt,
+      )
+      .run();
 
     return record;
   }
 
-  async function deleteActiveGame(userId: ObjectId): Promise<boolean> {
-    const result = await activeGames.deleteOne({ userId });
-    return result.deletedCount === 1;
+  async function deleteActiveGame(userId: string): Promise<boolean> {
+    const result = await db
+      .prepare('DELETE FROM active_games WHERE user_id = ?')
+      .bind(userId)
+      .run();
+
+    return (result.meta?.changes ?? 0) > 0;
   }
 
   return {

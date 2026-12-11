@@ -1,4 +1,3 @@
-import { ObjectId } from 'mongodb';
 import { NextResponse } from 'next/server';
 
 import { requireCurrentUser } from '@/server/auth/currentUser';
@@ -36,7 +35,7 @@ export async function GET(_request: Request, context: RouteContext) {
     const user = await requireCurrentUser();
     const gameId = await getGameId(context);
     const game = await withDb((db) =>
-      gamesRepository(db).get(new ObjectId(user.id), gameId),
+      gamesRepository(db).get(user.id, gameId),
     );
 
     if (!game) {
@@ -64,7 +63,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     const gameId = await getGameId(context);
     const game = await withDb((db) =>
       gamesRepository(db).patch(
-        new ObjectId(user.id),
+        user.id,
         gameId,
         parsedPatch.data,
       ),
@@ -85,7 +84,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     const user = await requireCurrentUser();
     const gameId = await getGameId(context);
     const deleted = await withDb((db) =>
-      gamesRepository(db).delete(new ObjectId(user.id), gameId),
+      gamesRepository(db).delete(user.id, gameId),
     );
 
     if (!deleted) {

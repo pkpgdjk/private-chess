@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 
 import { requireCurrentUser } from '@/server/auth/currentUser';
 import { toCoachErrorResponse } from '@/server/ai/errors';
-import { askFollowUpServer } from '@/server/ai/providers';
+import { askFollowUpServer, streamFollowUpServer } from '@/server/ai/providers';
+import { createCoachSseResponse } from '@/server/ai/sse';
 import { withDb } from '@/server/db/client';
 import { settingsRepository } from '@/server/repositories/settings';
 import { followUpPayloadSchema, parseJsonPayload } from '@/server/validation/coach';
@@ -25,6 +26,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid coach follow-up payload' }, { status: 400 });
   }
 
+  const wantsStream = request.headers.get('accept')?.includes('text/event-stream') ?? false;
+
   try {
     const apiKey = await withDb((db) =>
       settingsRepository(db).getProviderApiKey(
@@ -32,6 +35,15 @@ export async function POST(request: Request) {
         parsedPayload.data.provider,
       ),
     );
+
+    if (wantsStream) {
+      const iterator = streamFollowUpServer({
+        ...parsedPayload.data,
+        apiKey,
+      });
+      return await createCoachSseResponse(iterator);
+    }
+
     const result = await askFollowUpServer({
       ...parsedPayload.data,
       apiKey,

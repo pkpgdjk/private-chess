@@ -43,15 +43,31 @@ function withDefaults(settings?: Partial<Settings>): Settings {
   };
 }
 
+const DEV_FALLBACK_ENV_KEYS: Record<keyof EncryptedApiKeys, string> = {
+  gemini: 'LOCAL_GEMINI_API_KEY',
+  anthropic: 'LOCAL_ANTHROPIC_API_KEY',
+  openai: 'LOCAL_OPENAI_API_KEY',
+};
+
+function getDevFallbackApiKey(provider: keyof EncryptedApiKeys): string | null {
+  if (process.env.NODE_ENV === 'production') {
+    return null;
+  }
+
+  const raw = process.env[DEV_FALLBACK_ENV_KEYS[provider]];
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  return trimmed || null;
+}
+
 function withApiKeyStatus(
   settings?: Partial<Settings>,
   encryptedApiKeys?: EncryptedApiKeys,
 ): Settings {
   return {
     ...withDefaults(settings),
-    hasGeminiKey: Boolean(encryptedApiKeys?.gemini),
-    hasAnthropicKey: Boolean(encryptedApiKeys?.anthropic),
-    hasOpenAIKey: Boolean(encryptedApiKeys?.openai),
+    hasGeminiKey: Boolean(encryptedApiKeys?.gemini) || Boolean(getDevFallbackApiKey('gemini')),
+    hasAnthropicKey: Boolean(encryptedApiKeys?.anthropic) || Boolean(getDevFallbackApiKey('anthropic')),
+    hasOpenAIKey: Boolean(encryptedApiKeys?.openai) || Boolean(getDevFallbackApiKey('openai')),
   };
 }
 
@@ -205,7 +221,7 @@ export function settingsRepository(db: D1Database) {
           ? row?.encrypted_anthropic_key
           : row?.encrypted_openai_key;
 
-    return decryptApiKey(encrypted);
+    return (await decryptApiKey(encrypted)) ?? getDevFallbackApiKey(provider);
   }
 
   return {

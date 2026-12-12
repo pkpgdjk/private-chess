@@ -71,15 +71,16 @@ export function getMoveQuality(
     return 'good';
   }
 
+  // evalBefore/evalAfter are stored in White-POV centipawns (positive = White better).
   const swing =
     playerColor === 'w' ? evalBefore - evalAfter : evalAfter - evalBefore;
 
-  if (swing > 3.0) return 'blunder';
-  if (swing > 1.5) return 'mistake';
-  if (swing > 0.5) return 'inaccuracy';
-  if (swing > -0.5) return 'good';
-  if (swing > -0.2) return 'excellent';
-  return 'brilliant';
+  if (swing >= 300) return 'blunder';
+  if (swing >= 150) return 'mistake';
+  if (swing >= 50) return 'inaccuracy';
+  if (swing <= -150) return 'brilliant';
+  if (swing <= -40) return 'excellent';
+  return 'good';
 }
 
 export function createMoveNode(
@@ -122,4 +123,79 @@ export function isPromotionMove(chess: Chess, from: string, to: string): boolean
 
 export function getTurn(chess: Chess): 'w' | 'b' {
   return chess.turn();
+}
+
+const BLUNDER_PIECE_VALUES: Record<string, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+export function detectObviousBlunder(
+  fenBeforeMove: string,
+  from: string,
+  to: string,
+  promotion: 'q' | 'r' | 'b' | 'n' = 'q',
+): {
+  isBlunder: boolean;
+  reason: 'hung-moved-piece' | 'mate-in-one' | null;
+  pieceType?: string;
+} {
+  let chess: Chess;
+  let played: ReturnType<Chess['move']>;
+
+  try {
+    chess = new Chess(fenBeforeMove);
+    played = chess.move({ from, to, promotion });
+  } catch {
+    return { isBlunder: false, reason: null };
+  }
+
+  if (!played || chess.isCheckmate()) {
+    return { isBlunder: false, reason: null };
+  }
+
+  const oppMoves = chess.moves({ verbose: true });
+  if (oppMoves.some((move) => move.san.endsWith('#'))) {
+    return { isBlunder: true, reason: 'mate-in-one' };
+  }
+
+  const movedPiece = chess.get(to as Square);
+  if (!movedPiece) {
+    return { isBlunder: false, reason: null };
+  }
+
+  const movedValue = BLUNDER_PIECE_VALUES[movedPiece.type] ?? 0;
+  if (movedValue < 3) {
+    return { isBlunder: false, reason: null };
+  }
+
+  const capturesOnTo = oppMoves.filter((move) => move.to === to);
+  if (capturesOnTo.length === 0) {
+    return { isBlunder: false, reason: null };
+  }
+
+  const capturedValue = played.captured
+    ? (BLUNDER_PIECE_VALUES[played.captured] ?? 0)
+    : 0;
+  const minAttackerValue = Math.min(
+    ...capturesOnTo.map((move) => BLUNDER_PIECE_VALUES[move.piece] ?? 0),
+  );
+  const isDefended = chess.isAttacked(to as Square, movedPiece.color);
+
+  if (
+    (!isDefended && capturedValue < movedValue) ||
+    minAttackerValue + capturedValue < movedValue
+  ) {
+    return {
+      isBlunder: true,
+      reason: 'hung-moved-piece',
+      pieceType: movedPiece.type,
+    };
+  }
+
+  return { isBlunder: false, reason: null };
 }

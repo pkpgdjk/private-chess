@@ -1,18 +1,12 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 
-import {
-  HistoryIcon,
-  KnightMarkIcon,
-  PlayIcon,
-  SlidersIcon,
-  TacticsIcon,
-} from '@/components/web/ClubIcons';
 import type { CurrentUser } from '@/server/auth/currentUser';
 
 import { LogoutButton } from './LogoutButton';
@@ -23,21 +17,19 @@ type AppShellProps = {
 };
 
 const navItems = [
-  { href: '/', label: 'Club', Icon: KnightMarkIcon },
-  { href: '/play', label: 'Play', Icon: PlayIcon },
-  { href: '/history', label: 'History', Icon: HistoryIcon },
-  { href: '/tactics', label: 'Tactics', Icon: TacticsIcon },
-  { href: '/settings', label: 'Settings', Icon: SlidersIcon },
-] satisfies ReadonlyArray<{
-  href: Route;
-  label: string;
-  Icon: typeof KnightMarkIcon;
-}>;
+  { href: '/', label: 'Home' },
+  { href: '/play', label: 'Play' },
+  { href: '/history', label: 'History' },
+  { href: '/tactics', label: 'Tactics' },
+  { href: '/settings', label: 'Settings' },
+] satisfies ReadonlyArray<{ href: Route; label: string }>;
 
 export function AppShell({ children, user }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
   const isPlayScreen = pathname === '/play';
+  const isHomeScreen = pathname === '/';
+  const hideAppChrome = isHomeScreen || isPlayScreen;
 
   const closeMenu = () => setMenuOpen(false);
 
@@ -59,16 +51,17 @@ export function AppShell({ children, user }: AppShellProps) {
   return (
     <div
       className="app-shell"
+      data-home-screen={isHomeScreen}
       data-menu-open={menuOpen}
       data-play-screen={isPlayScreen}
     >
-      {!isPlayScreen ? (
+      {!hideAppChrome ? (
         <>
           <header className="app-mobile-bar">
             <button
               aria-controls="app-sidebar"
               aria-expanded={menuOpen}
-              aria-label="Open navigation menu"
+              aria-label="Open menu"
               className="app-menu-button"
               onClick={() => setMenuOpen((open) => !open)}
               type="button"
@@ -77,22 +70,30 @@ export function AppShell({ children, user }: AppShellProps) {
               <span aria-hidden="true" />
               <span aria-hidden="true" />
             </button>
-            <div className="app-brand app-brand--mobile">
-              <span className="app-brand__crest" aria-hidden="true">
-                <KnightMarkIcon height={18} width={18} />
-              </span>
+            <Link className="app-brand app-brand--mobile" href="/">
+              <Image
+                alt=""
+                aria-hidden="true"
+                className="app-brand__mark"
+                height={600}
+                loading="eager"
+                priority
+                src="/assets/logo-v3.webp"
+                unoptimized
+                width={360}
+              />
               <div className="app-brand__copy">
-                <strong className="app-brand__title">Private Chess</strong>
-                <span className="app-brand__tagline">Study &amp; AI Coaching</span>
+                <strong className="app-brand__title">Purrmate</strong>
+                <span className="app-brand__tagline">Chess for everyone</span>
               </div>
-            </div>
+            </Link>
             <div className="app-user app-user--mobile" title={user.username}>
               <span className="app-user__name">{user.username}</span>
             </div>
           </header>
 
           <button
-            aria-label="Close navigation menu"
+            aria-label="Close menu"
             className="app-sidebar__overlay"
             onClick={closeMenu}
             type="button"
@@ -100,36 +101,41 @@ export function AppShell({ children, user }: AppShellProps) {
 
           <aside className="app-sidebar" id="app-sidebar">
             <div className="app-sidebar__top">
-              <div className="app-brand">
-                <span className="app-brand__crest" aria-hidden="true">
-                  <KnightMarkIcon height={18} width={18} />
-                </span>
+              <Link className="app-brand" href="/" onClick={closeMenu}>
+                <Image
+                  alt=""
+                  aria-hidden="true"
+                  className="app-brand__mark"
+                  height={600}
+                  loading="eager"
+                  priority
+                  src="/assets/logo-v3.webp"
+                  unoptimized
+                  width={360}
+                />
                 <div className="app-brand__copy">
-                  <strong className="app-brand__title">Private Chess</strong>
-                  <span className="app-brand__tagline">Study &amp; AI Coaching</span>
+                  <strong className="app-brand__title">Purrmate</strong>
+                  <span className="app-brand__tagline">Chess for everyone</span>
                 </div>
-              </div>
+              </Link>
               <div className="app-user" title={user.username}>
                 <span className="app-user__name">{user.username}</span>
               </div>
             </div>
             <nav className="app-nav" aria-label="Primary">
-              {navItems.map(({ href, label, Icon }) => {
+              {navItems.map((item) => {
                 const isActive =
-                  href === '/'
-                    ? pathname === '/'
-                    : pathname === href || pathname.startsWith(`${href}/`);
+                  item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
 
                 return (
                   <Link
                     aria-current={isActive ? 'page' : undefined}
                     className="app-nav__link"
-                    href={href}
-                    key={href}
+                    href={item.href}
+                    key={item.href}
                     onClick={closeMenu}
                   >
-                    <Icon height={15} width={15} />
-                    <span>{label}</span>
+                    {item.label}
                   </Link>
                 );
               })}
@@ -138,7 +144,16 @@ export function AppShell({ children, user }: AppShellProps) {
           </aside>
         </>
       ) : null}
-      <main className="app-main">{children}</main>
+      <main className="app-main">
+        {children}
+        {isPlayScreen ? (
+          <div className="play-screen-exit">
+            <Link aria-label="Back to home" href="/">
+              ←
+            </Link>
+          </div>
+        ) : null}
+      </main>
     </div>
   );
 }

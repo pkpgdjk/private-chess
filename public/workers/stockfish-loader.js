@@ -4,6 +4,10 @@ const STOCKFISH_BASE_PATH = '/workers/stockfish/';
 
 let enginePromise = null;
 
+function resolveAssetUrl(path) {
+  return new URL(`${STOCKFISH_BASE_PATH}${path}`, self.location.origin).href;
+}
+
 function postEngineLine(line) {
   self.postMessage(String(line));
 }
@@ -14,13 +18,24 @@ function postEngineError(error) {
 
 function getEngine() {
   if (!enginePromise) {
+    if (typeof SharedArrayBuffer !== 'function' || typeof WebAssembly !== 'object') {
+      const unsupportedError = new Error(
+        'SharedArrayBuffer or WebAssembly is unavailable in this context',
+      );
+      postEngineError(unsupportedError);
+      enginePromise = Promise.reject(unsupportedError);
+      return enginePromise;
+    }
+
     try {
-      self.importScripts(`${STOCKFISH_BASE_PATH}stockfish.js`);
+      const mainScriptUrl = resolveAssetUrl('stockfish.js');
+      self.importScripts(mainScriptUrl);
 
       enginePromise = Promise.resolve(
         Stockfish({
+          mainScriptUrlOrBlob: mainScriptUrl,
           locateFile(path) {
-            return `${STOCKFISH_BASE_PATH}${path}`;
+            return resolveAssetUrl(path);
           },
         }),
       ).then(

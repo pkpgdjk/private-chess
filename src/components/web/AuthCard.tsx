@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 
-import { KnightMarkIcon } from '@/components/web/ClubIcons';
-
 type AuthCardProps = {
   children: ReactNode;
 };
@@ -11,13 +9,11 @@ export function AuthCard({ children }: AuthCardProps) {
     <main className="auth-shell">
       <section className="auth-card" aria-labelledby="login-title">
         <div className="auth-card__brand" aria-hidden="true">
-          <span className="auth-card__mark">
-            <KnightMarkIcon height={22} width={22} />
-          </span>
+          <span className="auth-card__mark">K</span>
         </div>
         <div className="auth-card__heading">
-          <h1 id="login-title">Private Chess</h1>
-          <p className="auth-card__subtitle">Sign in to your study board</p>
+          <p className="auth-card__eyebrow">Purrmate</p>
+          <h1 id="login-title">Sign in</h1>
         </div>
         {children}
       </section>

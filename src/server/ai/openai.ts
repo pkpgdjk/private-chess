@@ -7,6 +7,7 @@ import {
   getSystemPrompt,
 } from '@/ai/prompts';
 import { parseAIResponse, parseGameStoryResponse } from '@/ai/parser';
+import { annotatePieceGlyphs } from '@/ai/pieceLabels';
 import { CoachProviderError } from '@/server/ai/errors';
 import type {
   AIAnalysisResponse,
@@ -35,16 +36,18 @@ export async function analyzeMoveWithOpenAI(
   req: AnalysisRequestExtended,
   apiKey: string | null,
 ): Promise<AIAnalysisResponse> {
+  const language = req.coachLanguage ?? 'en';
+  const mode = req.analysisMode ?? 'deep';
   const text = await createOpenAIText({
     apiKey,
     model: asOpenAIModel(req.coachModel),
     effort: req.coachEffort ?? 'medium',
-    instructions: getSystemPrompt(req.coachLevel, req.coachLanguage ?? 'en'),
+    instructions: getSystemPrompt(req.coachLevel, language, mode),
     input: buildMoveAnalysisPrompt(req),
     wantsJson: true,
   });
 
-  return parseAIResponse(text);
+  return parseAIResponse(text, language);
 }
 
 export async function analyzeGameWithOpenAI(
@@ -52,6 +55,7 @@ export async function analyzeGameWithOpenAI(
   options: {
     apiKey: string | null;
     botStrength?: number;
+    coachMemoryNotes?: string[];
     model: OpenAICoachModel;
     effort: CoachEffort;
     language: 'en' | 'th';
@@ -66,6 +70,7 @@ export async function analyzeGameWithOpenAI(
     instructions: 'You are an expert chess coach. Return only valid JSON matching the requested schema.',
     input: buildGameStoryPrompt(moveHistory, {
       botStrength: options.botStrength,
+      coachMemoryNotes: options.coachMemoryNotes,
       language: options.language,
       playerColor: options.playerColor,
       result: options.result,
@@ -76,7 +81,7 @@ export async function analyzeGameWithOpenAI(
   });
 
   try {
-    return parseGameStoryResponse(text);
+    return parseGameStoryResponse(text, options.language);
   } catch {
     throw new CoachProviderError('upstream', 'OpenAI returned an incomplete game review');
   }
@@ -89,7 +94,7 @@ export async function askFollowUpWithOpenAI(options: {
   model: OpenAICoachModel;
   effort: CoachEffort;
 }): Promise<string> {
-  return createOpenAIText({
+  const text = await createOpenAIText({
     apiKey: options.apiKey,
     model: options.model,
     effort: options.effort,
@@ -97,6 +102,7 @@ export async function askFollowUpWithOpenAI(options: {
     input: buildFollowUpPrompt(options.question, options.context),
     wantsJson: false,
   });
+  return annotatePieceGlyphs(text, options.context.language ?? 'en');
 }
 
 async function createOpenAIText(options: {

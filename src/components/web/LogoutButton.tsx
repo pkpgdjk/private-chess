@@ -2,8 +2,6 @@
 
 import { useState } from 'react';
 
-import { LogOutIcon } from '@/components/web/ClubIcons';
-
 export function LogoutButton() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -24,8 +22,7 @@ export function LogoutButton() {
       onClick={handleLogout}
       type="button"
     >
-      <LogOutIcon height={15} width={15} />
-      <span>{isLoggingOut ? 'Signing out…' : 'Sign out'}</span>
+      {isLoggingOut ? 'Logging out...' : 'Logout'}
     </button>
   );
 }

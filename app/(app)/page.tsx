@@ -1,11 +1,8 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import type { Route } from 'next';
 
-import {
-  ArrowRightIcon,
-  SlidersIcon,
-  TacticsIcon,
-} from '@/components/web/ClubIcons';
+import { LogoutButton } from '@/components/web/LogoutButton';
 import { getOpeningName } from '@/constants/openings';
 import { getCurrentUser } from '@/server/auth/currentUser';
 import { withDb } from '@/server/db/client';
@@ -17,17 +14,18 @@ import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
 
+const menuLinks = [
+  { href: '/play', label: 'Continue', icon: '↗' },
+  { href: '/tactics', label: 'Tactics', icon: '♞' },
+  { href: '/settings', label: 'Settings', icon: '⚙' },
+  { href: '/history', label: 'History', icon: '↺' },
+] as const;
+
 const resultLabels: Record<SavedGame['result'], string> = {
   win: 'Win',
   loss: 'Loss',
   draw: 'Draw',
 };
-
-function formatDate(timestamp: number) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-  }).format(new Date(timestamp));
-}
 
 function getWinStreak(games: SavedGame[]): number {
   let streak = 0;
@@ -41,11 +39,7 @@ function getWinStreak(games: SavedGame[]): number {
 }
 
 function getGameTitle(game: SavedGame): string {
-  const opening = getOpeningName(game.moveHistory.map((move) => move.san));
-  if (opening) {
-    return opening;
-  }
-  return game.playerColor === 'w' ? 'White match' : 'Black match';
+  return getOpeningName(game.moveHistory.map((move) => move.san)) ?? 'Midnight Meow';
 }
 
 export default async function Page() {
@@ -64,101 +58,114 @@ export default async function Page() {
   const wins = games.filter((game) => game.result === 'win').length;
   const winRate = totalGames > 0 ? `${Math.round((wins / totalGames) * 100)}%` : '—';
   const winStreak = totalGames > 0 ? String(getWinStreak(games)) : '0';
-  const recentGames = games.slice(0, 5);
+  const recentGames = games.slice(0, 3);
 
   return (
-    <section className={styles.club} aria-labelledby="home-title">
-      <div className={styles.grid}>
-        <div className={styles.leadColumn}>
-          <header className={styles.hero}>
-            <h1 id="home-title">Quiet focus for every move.</h1>
-            <p>
-              Play against Stockfish with real-time board grounding and Gemini AI
-              coaching tailored to your level.
-            </p>
-          </header>
+    <section className={styles.home} aria-labelledby="home-title">
+      <div className={styles.brandRow}>
+        <Image
+          alt=""
+          aria-hidden="true"
+          height={600}
+          loading="eager"
+          priority
+          src="/assets/logo-v3.webp"
+          unoptimized
+          width={360}
+        />
+        <div>
+          <strong>Purrmate</strong>
+          <span>Chess for everyone</span>
+        </div>
+        <div className={styles.homeActions}>
+          <LogoutButton />
+        </div>
+      </div>
 
-          <HomeClient />
-
-          <div className={styles.shortcuts}>
-            <Link className={styles.shortcutLink} href="/tactics">
-              <TacticsIcon height={16} width={16} />
-              <div>
-                <strong>Tactics &amp; Openings</strong>
-                <span>Review candidate habits &amp; opening shapes</span>
-              </div>
-              <ArrowRightIcon height={15} width={15} />
-            </Link>
-            <Link className={styles.shortcutLink} href="/settings">
-              <SlidersIcon height={16} width={16} />
-              <div>
-                <strong>Coach &amp; Board</strong>
-                <span>Configure Gemini model, effort &amp; board theme</span>
-              </div>
-              <ArrowRightIcon height={15} width={15} />
-            </Link>
-          </div>
+      <div className={styles.hero}>
+        <div className={styles.copy}>
+          <h1 id="home-title">
+            <span>Cute</span> moves.
+            <br />
+            <span>Clever</span> victories.
+          </h1>
+          <p>A cozy chess experience with Stockfish and Gemini coaching tailored to your level.</p>
         </div>
 
-        <aside className={styles.archiveColumn} aria-label="Club record and recent games">
-          <div className={styles.recordCard}>
-            <div className={styles.cardHeader}>
-              <h2>Your record</h2>
-              <Link href="/history">All history</Link>
-            </div>
-            <dl className={styles.stats}>
-              <div>
-                <dt>Matches</dt>
-                <dd>{totalGames}</dd>
-              </div>
-              <div>
-                <dt>Win rate</dt>
-                <dd>{winRate}</dd>
-              </div>
-              <div>
-                <dt>Win streak</dt>
-                <dd>{winStreak}</dd>
-              </div>
-            </dl>
-          </div>
+        <Image
+          alt=""
+          aria-hidden="true"
+          className={styles.heroPiece}
+          height={600}
+          loading="eager"
+          priority
+          src="/assets/logo-v3.webp"
+          unoptimized
+          width={360}
+        />
 
-          <div className={styles.recentCard}>
-            <div className={styles.cardHeader}>
-              <h2>Recent matches</h2>
-              <span>{recentGames.length} shown</span>
-            </div>
+        <div className={styles.startPanel}>
+          <HomeClient />
+        </div>
 
-            {recentGames.length > 0 ? (
-              <div className={styles.gameList}>
-                {recentGames.map((game) => (
-                  <Link
-                    className={styles.gameRow}
-                    href={`/analysis/${game.id}` as Route}
-                    key={game.id}
-                  >
-                    <div className={styles.gameInfo}>
-                      <strong>{getGameTitle(game)}</strong>
-                      <span>
-                        Level {game.botStrength} · {game.moveHistory.length}{' '}
-                        {game.moveHistory.length === 1 ? 'move' : 'moves'} ·{' '}
-                        {formatDate(game.date)}
-                      </span>
-                    </div>
-                    <span className={styles.resultBadge} data-result={game.result}>
-                      {resultLabels[game.result]}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <div className={styles.emptyArchive}>
-                <p>No matches recorded yet.</p>
-                <span>Finish a game on the study board to unlock accuracy tracking and AI review.</span>
-              </div>
-            )}
-          </div>
-        </aside>
+        <nav className={styles.menu} aria-label="Home shortcuts">
+          {menuLinks.map((item) => (
+            <Link className={styles.menuLink} href={item.href} key={item.href}>
+              <span>{item.icon}</span>
+              {item.label}
+            </Link>
+          ))}
+        </nav>
       </div>
+
+      <section className={styles.recent} aria-label="Recent games and stats">
+        <div className={styles.recentList}>
+          <div className={styles.sectionTitle}>
+            <p className="eyebrow">Recent Games</p>
+            <Link href="/history">View all</Link>
+          </div>
+          {recentGames.length > 0 ? (
+            recentGames.map((game) => (
+              <Link
+                className={styles.gameRow}
+                href={`/analysis/${game.id}` as Route}
+                key={game.id}
+              >
+                <span>{getGameTitle(game)}</span>
+                <small>
+                  {game.moveHistory.length} {game.moveHistory.length === 1 ? 'ply' : 'plies'} · Level {game.botStrength}
+                </small>
+                <strong
+                  data-draw={game.result === 'draw' ? 'true' : undefined}
+                  data-loss={game.result === 'loss' ? 'true' : undefined}
+                >
+                  {resultLabels[game.result]}
+                </strong>
+              </Link>
+            ))
+          ) : (
+            <Link className={styles.gameRow} href="/play">
+              <span>Ready when you are</span>
+              <small>Finish a match vs Midnight Meow to see game history &amp; AI review</small>
+              <strong>Play</strong>
+            </Link>
+          )}
+        </div>
+        <div className={styles.stats}>
+          <div>
+            <strong>{totalGames}</strong>
+            <span>Matches</span>
+          </div>
+          <div>
+            <strong>{winStreak}</strong>
+            <span>Win Streak</span>
+          </div>
+          <div>
+            <strong>{winRate}</strong>
+            <span>Win Rate</span>
+          </div>
+        </div>
+      </section>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import { memo, type CSSProperties } from 'react';
 
 import styles from './ChessBoard.module.css';
 import { squareToGrid } from './boardGeometry';
@@ -19,6 +19,12 @@ type BoardPiecesProps = {
   flipped: boolean;
   hiddenSquare?: string | null;
   pieceSet?: 'svg' | 'unicode';
+  slideFrom?: { from: string; to: string; key: string } | null;
+};
+
+type SlideStyle = CSSProperties & {
+  '--slide-x'?: string;
+  '--slide-y'?: string;
 };
 
 const PIECE_LABELS: Record<`${PieceColor}${Uppercase<PieceType>}`, string> = {
@@ -81,7 +87,7 @@ export function pieceAssetKey(piece: Pick<BoardPiece, 'color' | 'type'>) {
 
 export function PieceGlyph({
   piece,
-  pieceSet = 'svg',
+  pieceSet = 'unicode',
 }: {
   piece: Pick<BoardPiece, 'color' | 'type'>;
   pieceSet?: 'svg' | 'unicode';
@@ -93,12 +99,16 @@ export function PieceGlyph({
       {pieceSet === 'svg' ? (
         <StauntonPieceSvg color={piece.color} type={piece.type} />
       ) : (
-        <Image
+        // Native eager img avoids Next Image wrapper overhead across 32 pieces on mobile drag.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
           alt=""
           aria-hidden="true"
+          decoding="async"
           draggable={false}
           height={96}
-          src={`/assets/pieces/cute/${assetKey}-v3.png`}
+          loading="eager"
+          src={`/assets/pieces/cute/${assetKey}-v3.webp`}
           width={96}
         />
       )}
@@ -106,12 +116,15 @@ export function PieceGlyph({
   );
 }
 
-export function BoardPieces({
+export const BoardPieces = memo(function BoardPieces({
   pieces,
   flipped,
   hiddenSquare,
-  pieceSet = 'svg',
+  pieceSet = 'unicode',
+  slideFrom = null,
 }: BoardPiecesProps) {
+  const fromGrid = slideFrom ? squareToGrid(slideFrom.from, flipped) : null;
+
   return (
     <div aria-hidden="true" className={styles.pieceLayer}>
       {pieces.map((piece) => {
@@ -120,12 +133,24 @@ export function BoardPieces({
           return null;
         }
 
+        const shouldSlide = Boolean(slideFrom && fromGrid && piece.square === slideFrom.to);
+        const style: SlideStyle = {
+          gridColumn: grid.column,
+          gridRow: grid.row,
+        };
+
+        if (shouldSlide && fromGrid) {
+          style['--slide-x'] = `${(fromGrid.column - grid.column) * 100}%`;
+          style['--slide-y'] = `${(fromGrid.row - grid.row) * 100}%`;
+        }
+
         return (
           <div
             className={styles.pieceSquare}
             data-hidden={hiddenSquare === piece.square ? 'true' : undefined}
-            key={piece.id}
-            style={{ gridColumn: grid.column, gridRow: grid.row }}
+            data-slide={shouldSlide ? 'true' : undefined}
+            key={shouldSlide && slideFrom ? `${piece.id}-${slideFrom.key}` : piece.id}
+            style={style}
           >
             <PieceGlyph piece={piece} pieceSet={pieceSet} />
           </div>
@@ -133,4 +158,4 @@ export function BoardPieces({
       })}
     </div>
   );
-}
+});

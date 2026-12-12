@@ -16,6 +16,7 @@ export const COACH_MODEL_OPTIONS: Record<CoachProvider, CoachOption<CoachModel>[
     { value: 'gemini-hydrogen', label: 'Gemini 4 Hydrogen (Balanced)' },
     { value: 'gemini-neon', label: 'Gemini 4 Neon (Deep)' },
     { value: 'gemini-flash', label: 'Gemini 3.8 Flash (Fast)' },
+    { value: 'gemini-flash-lite', label: 'Gemini 3.5 Flash-Lite (Ultra Fast)' },
   ],
   anthropic: [
     { value: 'haiku', label: 'Haiku' },

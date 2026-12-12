@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { settingsRepository } from '@/server/repositories/settings';
 import { usersRepository } from '@/server/repositories/users';
@@ -9,6 +9,7 @@ describe('settingsRepository API key storage', () => {
   let db: TestD1Database | null = null;
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     db?.close();
     db = null;
   });
@@ -92,5 +93,38 @@ describe('settingsRepository API key storage', () => {
     await expect(repo.getProviderApiKey(user.id, 'anthropic')).resolves.toBe(
       'sk-ant-user',
     );
+  });
+
+  it('uses LOCAL_GEMINI_API_KEY fallback only outside production without mutating DB', async () => {
+    db = createTestD1Database();
+    const user = await usersRepository(db).createUser('capablanca', 'hash-123');
+    const repo = settingsRepository(db);
+
+    await repo.patchForUser(user.id, {
+      geminiApiKey: 'AIza-original-secret-db',
+    });
+
+    const rowBefore = db.sqlite
+      .prepare('SELECT encrypted_gemini_key FROM user_settings WHERE user_id = ?')
+      .get(user.id) as { encrypted_gemini_key: string | null };
+
+    // Simulate a row encrypted with a different production AUTH_SESSION_SECRET.
+    vi.stubEnv('AUTH_SESSION_SECRET', 'different-local-secret-at-least-32-chars');
+    vi.stubEnv('LOCAL_GEMINI_API_KEY', 'AIza-local-dev-override');
+
+    await expect(repo.getProviderApiKey(user.id, 'gemini')).resolves.toBe(
+      'AIza-local-dev-override',
+    );
+    await expect(repo.getForUser(user.id)).resolves.toMatchObject({
+      hasGeminiKey: true,
+    });
+
+    const rowAfter = db.sqlite
+      .prepare('SELECT encrypted_gemini_key FROM user_settings WHERE user_id = ?')
+      .get(user.id) as { encrypted_gemini_key: string | null };
+    expect(rowAfter.encrypted_gemini_key).toBe(rowBefore.encrypted_gemini_key);
+
+    vi.stubEnv('NODE_ENV', 'production');
+    await expect(repo.getProviderApiKey(user.id, 'gemini')).resolves.toBeNull();
   });
 });

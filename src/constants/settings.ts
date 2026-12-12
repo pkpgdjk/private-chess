@@ -34,7 +34,7 @@ export const defaultSettings: Settings = {
   botTimeMs: 1000,
   playerColor: 'w',
   boardTheme: 'classic',
-  pieceSet: 'svg',
+  pieceSet: 'unicode',
 };
 
 export const featureToggleSections: { title: string; keys: (keyof Settings)[] }[] = [

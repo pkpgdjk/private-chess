@@ -7,6 +7,7 @@ import {
   getSystemPrompt,
 } from '@/ai/prompts';
 import { parseAIResponse, parseGameStoryResponse } from '@/ai/parser';
+import { annotatePieceGlyphs } from '@/ai/pieceLabels';
 import { CoachProviderError } from '@/server/ai/errors';
 import type {
   AIAnalysisResponse,
@@ -34,14 +35,16 @@ export async function analyzeMoveWithAnthropic(
   req: AnalysisRequestExtended,
   apiKey: string | null,
 ): Promise<AIAnalysisResponse> {
+  const language = req.coachLanguage ?? 'en';
+  const mode = req.analysisMode ?? 'deep';
   const text = await createAnthropicText({
     apiKey,
     model: asAnthropicModel(req.coachModel),
-    system: getSystemPrompt(req.coachLevel, req.coachLanguage ?? 'en'),
+    system: getSystemPrompt(req.coachLevel, language, mode),
     prompt: buildMoveAnalysisPrompt(req),
   });
 
-  return parseAIResponse(text);
+  return parseAIResponse(text, language);
 }
 
 export async function analyzeGameWithAnthropic(
@@ -49,6 +52,7 @@ export async function analyzeGameWithAnthropic(
   options: {
     apiKey: string | null;
     botStrength?: number;
+    coachMemoryNotes?: string[];
     model: AnthropicCoachModel;
     effort: CoachEffort;
     language: 'en' | 'th';
@@ -63,6 +67,7 @@ export async function analyzeGameWithAnthropic(
     system: 'You are an expert chess coach. Return only valid JSON matching the requested schema.',
     prompt: buildGameStoryPrompt(moveHistory, {
       botStrength: options.botStrength,
+      coachMemoryNotes: options.coachMemoryNotes,
       language: options.language,
       playerColor: options.playerColor,
       result: options.result,
@@ -72,7 +77,7 @@ export async function analyzeGameWithAnthropic(
   });
 
   try {
-    return parseGameStoryResponse(text);
+    return parseGameStoryResponse(text, options.language);
   } catch {
     throw new CoachProviderError('upstream', 'Anthropic returned an incomplete game review');
   }
@@ -86,12 +91,13 @@ export async function askFollowUpWithAnthropic(options: {
   effort: CoachEffort;
 }): Promise<string> {
   // Anthropic Messages has no direct equivalent to the app's effort setting.
-  return createAnthropicText({
+  const text = await createAnthropicText({
     apiKey: options.apiKey,
     model: options.model,
     system: 'You are an expert chess coach. Answer concisely in plain text.',
     prompt: buildFollowUpPrompt(options.question, options.context),
   });
+  return annotatePieceGlyphs(text, options.context.language ?? 'en');
 }
 
 async function createAnthropicText(options: {

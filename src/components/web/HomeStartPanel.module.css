@@ -1,85 +1,70 @@
 .panel {
   display: grid;
-  gap: 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  padding: 16px;
-  background: var(--surface);
+  gap: 12px;
+  border: 1px solid rgba(203, 166, 247, 0.2);
+  border-radius: 18px;
+  padding: 12px;
+  background: rgba(36, 31, 63, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 42px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(18px);
 }
 
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .header h2 {
   margin: 0;
-  color: var(--text-strong);
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.2;
+  color: #fff8fb;
+  font-size: 0.95rem;
+  font-weight: 850;
+  line-height: 1.1;
 }
 
-.header > span {
-  color: var(--muted);
-  font-family: var(--font-mono), monospace;
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.sideGroup {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.sideGroup button {
-  min-height: 40px;
-  display: inline-flex;
+.headerRight {
+  display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  padding: 0 12px;
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 0.88rem;
-  font-weight: 600;
+}
+
+.sideSwitch {
+  display: inline-grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 3px;
+  border: 1px solid rgba(203, 166, 247, 0.2);
+  border-radius: 10px;
+  padding: 2px;
+  background: rgba(24, 24, 37, 0.68);
+}
+
+.sideSwitch button {
+  min-height: 28px;
+  border: 0;
+  border-radius: 7px;
+  padding: 0 9px;
+  background: transparent;
+  color: rgba(245, 224, 220, 0.72);
+  font-size: 0.74rem;
+  font-weight: 820;
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-.sideGroup button:hover {
-  border-color: var(--accent);
-  background: var(--surface-hover);
+.sideSwitch button[aria-pressed='true'] {
+  background: rgba(203, 166, 247, 0.26);
+  color: #fff8fb;
 }
 
-.sideGroup button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text-strong);
-}
-
-.swatchWhite,
-.swatchBlack {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  border: 1px solid var(--line-strong);
-  flex: 0 0 auto;
-}
-
-.swatchWhite {
-  background: #f4f1ea;
-}
-
-.swatchBlack {
-  background: #232623;
+.levelTag {
+  color: rgba(245, 224, 220, 0.78);
+  font-size: 0.78rem;
+  font-weight: 820;
+  white-space: nowrap;
 }
 
 .presets {
@@ -89,110 +74,82 @@
 }
 
 .presets button {
-  min-height: 78px;
+  min-height: 84px;
   display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  padding: 8px 6px;
-  background: var(--bg-elevated);
-  color: var(--text);
+  place-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 9px 7px;
+  background: linear-gradient(180deg, rgba(65, 58, 93, 0.88), rgba(41, 35, 72, 0.9));
+  color: #fff8fb;
   cursor: pointer;
   text-align: center;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
 }
 
 .presets button:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-2);
+  transform: translateY(-1px);
+  border-color: rgba(245, 194, 231, 0.34);
 }
 
 .presets button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text-strong);
+  border-color: rgba(245, 166, 212, 0.56);
+  background: linear-gradient(160deg, rgba(245, 166, 212, 0.44), rgba(203, 166, 247, 0.22));
 }
 
-.presetIcon {
-  color: var(--accent);
-  display: grid;
-  place-items: center;
+.presets button > span {
+  color: #ffd37a;
+  font-size: 1.32rem;
+  line-height: 1;
 }
 
 .presets strong {
-  color: var(--text-strong);
   font-size: 0.86rem;
-  font-weight: 600;
-  line-height: 1.1;
+  line-height: 1;
 }
 
 .presets small {
-  color: var(--muted);
-  font-family: var(--font-mono), monospace;
-  font-size: 0.7rem;
-  font-variant-numeric: tabular-nums;
+  min-height: 24px;
+  color: rgba(245, 224, 220, 0.72);
+  font-size: 0.66rem;
+  font-weight: 650;
   line-height: 1.2;
 }
 
-.actions {
-  display: grid;
-  gap: 8px;
-}
-
 .startButton {
-  min-height: 46px;
+  min-height: 50px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  border: 1px solid rgba(201, 166, 107, 0.52);
-  border-radius: var(--radius-sm);
+  gap: 12px;
+  border: 0;
+  border-radius: 15px;
   padding: 0 18px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: linear-gradient(100deg, #e86cbb, #ffc29f);
+  color: #fff8fb;
   cursor: pointer;
-  font-size: 0.96rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 900;
   line-height: 1;
-  transition: background-color 150ms ease, transform 150ms ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 16px 34px rgba(232, 108, 187, 0.24);
+  transition: transform 140ms ease, filter 140ms ease;
 }
 
 .startButton:hover {
-  background: var(--accent-hover);
   transform: translateY(-1px);
+  filter: brightness(1.04);
 }
 
-.resumeLink {
-  min-height: 42px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  padding: 0 14px;
-  background: transparent;
-  color: var(--text);
-  font-size: 0.9rem;
-  font-weight: 600;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
-}
-
-.resumeLink:hover {
-  border-color: var(--accent);
-  background: var(--surface-2);
-  color: var(--text-strong);
-}
-
-@media (min-width: 520px) {
-  .actions {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-}
-
-@media (max-width: 460px) {
+@media (max-width: 420px) {
   .presets {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .presets button {
+    min-height: 82px;
   }
 }

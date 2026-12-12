@@ -43,6 +43,11 @@ describe('coachSelectionSchema', () => {
       effort: 'high',
     }).success).toBe(true);
     expect(coachSelectionSchema.safeParse({
+      provider: 'gemini',
+      model: 'gemini-flash-lite',
+      effort: 'low',
+    }).success).toBe(true);
+    expect(coachSelectionSchema.safeParse({
       provider: 'openai',
       model: 'gpt-mini',
       effort: 'low',
@@ -85,6 +90,11 @@ describe('coach payload bounds', () => {
     expect(analyzeMovePayloadSchema.safeParse({
       ...baseAnalyzeMovePayload(),
       afterBotFen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+      analysisMode: 'fast',
+    }).success).toBe(true);
+    expect(analyzeMovePayloadSchema.safeParse({
+      ...baseAnalyzeMovePayload(),
+      analysisMode: 'deep',
     }).success).toBe(true);
     expect(analyzeMovePayloadSchema.safeParse({
       ...baseAnalyzeMovePayload(),

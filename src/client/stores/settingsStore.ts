@@ -18,29 +18,47 @@ export type SettingsPatch = Partial<Settings> & {
 
 type SettingsStore = {
   settings: Settings;
+  hasLoaded: boolean;
   isLoading: boolean;
   error: string | null;
-  loadSettings: () => Promise<void>;
+  loadSettings: (force?: boolean) => Promise<void>;
   updateSettings: (patch: SettingsPatch) => Promise<void>;
 };
 
+let inFlightLoad: Promise<void> | null = null;
+
 export const useSettingsStore = create<SettingsStore>((set, get) => ({
   settings: defaultSettings,
+  hasLoaded: false,
   isLoading: false,
   error: null,
 
-  loadSettings: async () => {
+  loadSettings: async (force = false) => {
+    if (get().hasLoaded && !force) {
+      return;
+    }
+
+    if (inFlightLoad) {
+      return inFlightLoad;
+    }
+
     set({ isLoading: true, error: null });
 
-    try {
-      const { settings } = await apiJson<SettingsResponse>('/api/settings');
-      set({ settings, isLoading: false });
-    } catch (error) {
-      set({
-        error: error instanceof Error ? error.message : 'Failed to load settings',
-        isLoading: false,
-      });
-    }
+    inFlightLoad = (async () => {
+      try {
+        const { settings } = await apiJson<SettingsResponse>('/api/settings');
+        set({ settings, isLoading: false, hasLoaded: true });
+      } catch (error) {
+        set({
+          error: error instanceof Error ? error.message : 'Failed to load settings',
+          isLoading: false,
+        });
+      } finally {
+        inFlightLoad = null;
+      }
+    })();
+
+    return inFlightLoad;
   },
 
   updateSettings: async (patch) => {
@@ -59,7 +77,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
-      set({ settings });
+      set({ settings, hasLoaded: true });
     } catch (error) {
       set({
         settings: previous,

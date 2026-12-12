@@ -28,7 +28,12 @@ export const coachProviderSchema = z.enum(['gemini', 'openai', 'anthropic']) sat
 
 export const coachEffortSchema = z.enum(['low', 'medium', 'high']) satisfies z.ZodType<CoachEffort>;
 
-const geminiModelSchema = z.enum(['gemini-hydrogen', 'gemini-neon', 'gemini-flash']);
+const geminiModelSchema = z.enum([
+  'gemini-hydrogen',
+  'gemini-neon',
+  'gemini-flash',
+  'gemini-flash-lite',
+]);
 const anthropicModelSchema = z.enum(['haiku', 'sonnet']);
 const openAIModelSchema = z.enum(['gpt-mini', 'gpt']);
 
@@ -85,6 +90,7 @@ export const analyzeMovePayloadSchema = z
     botReplyUci: uciSchema.optional(),
     afterBotFen: fenSchema.optional(),
     candidates: z.array(candidateMoveSchema).max(MAX_CANDIDATES).optional(),
+    analysisMode: z.enum(['fast', 'deep']).optional(),
   })
   .and(coachSelectionSchema.transform(({ provider, model, effort }) => ({
     coachProvider: provider,

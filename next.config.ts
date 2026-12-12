@@ -1,7 +1,11 @@
 import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare';
 import type { NextConfig } from 'next';
 
-initOpenNextCloudflareForDev();
+initOpenNextCloudflareForDev(
+  process.env.WRANGLER_CONFIG_PATH
+    ? { configPath: process.env.WRANGLER_CONFIG_PATH, remoteBindings: true }
+    : undefined,
+);
 
 const nextConfig: NextConfig = {
   typedRoutes: true,

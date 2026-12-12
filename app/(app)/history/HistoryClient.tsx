@@ -5,7 +5,6 @@ import type { Route } from 'next';
 import { useEffect } from 'react';
 
 import { useHistoryStore } from '@/client/stores/historyStore';
-import { ArrowRightIcon } from '@/components/web/ClubIcons';
 import { getOpeningName } from '@/constants/openings';
 import type { SavedGame } from '@/types/chess';
 
@@ -26,15 +25,7 @@ function formatDate(timestamp: number) {
 
 function formatMoveCount(game: SavedGame) {
   const count = game.moveHistory.length;
-  return `${count} ${count === 1 ? 'ply' : 'plies'}`;
-}
-
-function gameLabel(game: SavedGame) {
-  const opening = getOpeningName(game.moveHistory.map((move) => move.san));
-  if (opening) {
-    return opening;
-  }
-  return game.playerColor === 'w' ? 'White match' : 'Black match';
+  return `${count} ${count === 1 ? 'move' : 'moves'}`;
 }
 
 function analysisHref(gameId: string) {
@@ -42,6 +33,8 @@ function analysisHref(gameId: string) {
 }
 
 function GameRow({ game }: { game: SavedGame }) {
+  const opening = getOpeningName(game.moveHistory.map((move) => move.san));
+
   return (
     <Link className={styles.gameRow} href={analysisHref(game.id)}>
       <div className={styles.gameMain}>
@@ -49,14 +42,15 @@ function GameRow({ game }: { game: SavedGame }) {
           {resultCopy[game.result]}
         </span>
         <div className={styles.gameText}>
-          <strong>{gameLabel(game)}</strong>
+          <strong>{opening ? `${opening} · ${formatDate(game.date)}` : formatDate(game.date)}</strong>
           <span>
-            Level {game.botStrength} · {formatMoveCount(game)} · {formatDate(game.date)}
+            Level {game.botStrength} · {formatMoveCount(game)} ·{' '}
+            {game.playerColor === 'w' ? 'White' : 'Black'}
           </span>
         </div>
       </div>
       <span className={styles.chevron} aria-hidden="true">
-        <ArrowRightIcon height={16} width={16} />
+        &rarr;
       </span>
     </Link>
   );
@@ -76,32 +70,31 @@ export function HistoryClient() {
     <section className={styles.page} aria-labelledby="history-title">
       <header className={styles.header}>
         <div>
-          <h1 id="history-title">Match history</h1>
-          <p className={styles.subtitle}>
-            Open any completed match to inspect accuracy graphs, move quality, and Gemini game reviews.
-          </p>
+          <p className="eyebrow">Games</p>
+          <h1 id="history-title">History</h1>
         </div>
         <span className={styles.count}>{games.length} saved</span>
       </header>
 
       {error ? (
-        <div className={styles.errorNotice} role="alert">
+        <div className={styles.notice} role="alert">
           {error}
         </div>
       ) : null}
 
       {isLoading && games.length === 0 ? (
-        <div className={styles.notice}>Loading saved matches…</div>
+        <div className={styles.notice}>Loading saved games...</div>
       ) : null}
 
       {!isLoading && games.length === 0 && !error ? (
         <div className={styles.empty}>
           <div>
-            <h2>No saved matches yet.</h2>
-            <p>Complete a game on the study board to unlock move review and coach memory.</p>
+            <p className="eyebrow">No saved games</p>
+            <h2>Your archive is still warming up.</h2>
+            <p>Play a game and it will appear here for review.</p>
           </div>
           <Link className={styles.primaryAction} href="/play">
-            Start a match
+            Start playing
           </Link>
         </div>
       ) : null}

@@ -14,6 +14,7 @@ export const settingsPatchSchema = z
       'gemini-hydrogen',
       'gemini-neon',
       'gemini-flash',
+      'gemini-flash-lite',
       'haiku',
       'sonnet',
       'gpt-mini',

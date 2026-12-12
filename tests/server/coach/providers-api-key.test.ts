@@ -8,6 +8,10 @@ import {
   analyzeGameWithGemini,
   analyzeMoveWithGemini,
   askFollowUpWithGemini,
+  isCriticalMoveForRouting,
+  resolveFollowUpGeminiRoute,
+  streamFollowUpWithGemini,
+  streamMoveAnalysisWithGemini,
 } from '@/server/ai/gemini';
 import { askFollowUpWithOpenAI } from '@/server/ai/openai';
 import {
@@ -104,7 +108,7 @@ describe('server AI providers', () => {
         language: 'th',
       },
       model: 'gemini-hydrogen',
-      effort: 'medium',
+      effort: 'high',
     });
 
     expect(reply).toBe('Control the d4 square and watch your undefended pawn.');
@@ -125,7 +129,7 @@ describe('server AI providers', () => {
 
     const generationConfig = body.generationConfig as Record<string, unknown>;
     expect(generationConfig.thinkingConfig).toEqual({
-      thinkingLevel: 'MEDIUM',
+      thinkingLevel: 'HIGH',
       includeThoughts: false,
     });
     expect(generationConfig).not.toHaveProperty('temperature');
@@ -351,6 +355,221 @@ describe('server AI providers', () => {
         language: 'en',
       }),
     ).rejects.toMatchObject({ code: 'upstream' });
+  });
+
+  it('auto-routes routine fast moves to gemini-3.5-flash-lite MINIMAL and escalates critical moves to chosen model', async () => {
+    const leanJson = JSON.stringify({
+      quality: 'good',
+      shortSummary: 'เปิดเกมดี คุมกลางกระดานด้วย ♙',
+      warning: null,
+      coachAdvice: 'ลองดูว่า ♘ ตัวไหนควรออกต่อ',
+      focusSquares: ['e4'],
+      tags: ['center'],
+      botReplySan: 'e5',
+      botReplyExplanation: 'บอทโต้กลางด้วย ♟ ตรง e5',
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: leanJson }] } }] }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: leanJson }] } }] }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const routineMove: AnalysisRequestExtended = {
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      afterBotFen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+      moveHistorySan: ['e4', 'e5'],
+      lastMoveSan: 'e4',
+      lastMoveUci: 'e2e4',
+      playerColor: 'w',
+      evalBefore: 15,
+      evalAfter: 25,
+      stockfishBestMove: 'e4',
+      stockfishBestLine: ['e4', 'e5'],
+      coachLevel: 'intermediate',
+      coachLanguage: 'th',
+      coachProvider: 'gemini',
+      coachModel: 'gemini-hydrogen',
+      coachEffort: 'medium',
+      context: 'opening',
+      openingName: 'King Pawn',
+      botReplySan: 'e5',
+      botReplyUci: 'e7e5',
+      analysisMode: 'fast',
+    };
+
+    const routineResult = await analyzeMoveWithGemini(routineMove, 'AIza-key');
+    expect(routineResult.shortSummary).toBe('เปิดเกมดี คุมกลางกระดานด้วย ♙ (เบี้ย)');
+    expect(routineResult.coachAdvice).toBe('ลองดูว่า ♘ (ม้า) ตัวไหนควรออกต่อ');
+
+    const [routineUrl, routineInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(routineUrl).toContain('/models/gemini-3.5-flash-lite:generateContent');
+    const routineCfg = JSON.parse(String(routineInit.body)).generationConfig;
+    expect(routineCfg.thinkingConfig).toEqual({
+      thinkingLevel: 'MINIMAL',
+      includeThoughts: false,
+    });
+    expect(routineCfg.responseJsonSchema.properties).not.toHaveProperty('fullExplanation');
+
+    // Critical move: big eval swing (>= 120 cp) escalates to user's selected gemini-hydrogen model.
+    await analyzeMoveWithGemini(
+      {
+        ...routineMove,
+        evalBefore: 20,
+        evalAfter: -180,
+      },
+      'AIza-key',
+    );
+
+    const [criticalUrl, criticalInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(criticalUrl).toContain('/models/gemini-4-hydrogen:generateContent');
+    const criticalCfg = JSON.parse(String(criticalInit.body)).generationConfig;
+    expect(criticalCfg.thinkingConfig).toEqual({
+      thinkingLevel: 'MEDIUM',
+      includeThoughts: false,
+    });
+  });
+
+  it('streams Gemini SSE chunks incrementally while skipping thought frames', async () => {
+    const encoder = new TextEncoder();
+    const sseChunks = [
+      'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }] } }] }) + '\n\n',
+      'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"quality":"good","shortSummary":"คุณดัน ♙ ' }] } }] }) + '\n\n',
+      'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'คุมกลาง","warning":null,"coachAdvice":"ดู ♞ ของบอท","focusSquares":["e4"],"tags":["center"],"botReplySan":"e5","botReplyExplanation":"บอทตอบโต้ด้วย ♟"}' }] } }] }) + '\n\n',
+    ];
+
+    const moveStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of sseChunks) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      },
+    });
+
+    const followUpStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ลับคม ' }] } }] }) + '\n\n'));
+        controller.enqueue(encoder.encode('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: '♘ ตรง f3' }] } }] }) + '\n\n'));
+        controller.close();
+      },
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(moveStream, { status: 200 }))
+      .mockResolvedValueOnce(new Response(followUpStream, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const moveEvents = [];
+    for await (const ev of streamMoveAnalysisWithGemini(
+      {
+        fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+        afterBotFen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+        moveHistorySan: ['e4', 'e5'],
+        lastMoveSan: 'e4',
+        lastMoveUci: 'e2e4',
+        playerColor: 'w',
+        evalBefore: 10,
+        evalAfter: 20,
+        stockfishBestMove: 'e4',
+        stockfishBestLine: ['e4', 'e5'],
+        coachLevel: 'intermediate',
+        coachLanguage: 'th',
+        coachProvider: 'gemini',
+        coachModel: 'gemini-hydrogen',
+        coachEffort: 'low',
+        context: 'opening',
+        openingName: null,
+        botReplySan: 'e5',
+        botReplyUci: 'e7e5',
+        analysisMode: 'fast',
+      },
+      'AIza-stream',
+    )) {
+      moveEvents.push(ev);
+    }
+
+    expect(fetchMock.mock.calls[0][0]).toContain('gemini-3.5-flash-lite:streamGenerateContent?alt=sse');
+    expect(moveEvents.some((e) => e.type === 'delta')).toBe(true);
+    const doneMove = moveEvents.at(-1);
+    expect(doneMove?.type).toBe('done');
+    if (doneMove?.type === 'done') {
+      expect(doneMove.routedTier).toBe('fast');
+      expect(doneMove.result.shortSummary).toBe('คุณดัน ♙ (เบี้ย) คุมกลาง');
+      expect(doneMove.result.coachAdvice).toBe('ดู ♞ (ม้า) ของบอท');
+    }
+
+    const followUpEvents = [];
+    for await (const ev of streamFollowUpWithGemini({
+      apiKey: 'AIza-stream',
+      question: 'ทำไงต่อดี',
+      context: { fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', moveHistory: ['e4', 'e5'], language: 'th' },
+      model: 'gemini-flash',
+      effort: 'low',
+    })) {
+      followUpEvents.push(ev);
+    }
+
+    expect(fetchMock.mock.calls[1][0]).toContain('gemini-3.8-flash:streamGenerateContent?alt=sse');
+    const doneFollow = followUpEvents.at(-1);
+    expect(doneFollow).toEqual({
+      type: 'done',
+      result: 'ลับคม ♘ (ม้า) ตรง f3',
+    });
+  });
+
+  it('refines critical escalation threshold and routes non-high follow-ups to Flash LOW', () => {
+    const baseReq: AnalysisRequestExtended = {
+      fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2',
+      afterBotFen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
+      moveHistorySan: ['e4', 'e5', 'Nf3', 'Nc6'],
+      lastMoveSan: 'Nf3',
+      lastMoveUci: 'g1f3',
+      playerColor: 'w',
+      evalBefore: 20,
+      evalAfter: 120,
+      stockfishBestMove: 'Nf3',
+      stockfishBestLine: ['Nf3', 'Nc6'],
+      coachLevel: 'intermediate',
+      coachLanguage: 'th',
+      coachProvider: 'gemini',
+      coachModel: 'gemini-hydrogen',
+      coachEffort: 'medium',
+      context: 'opening',
+      openingName: 'King Pawn',
+    };
+
+    // A +100cp swing or routine check (+) should stay on fast tier; >=150cp swing escalates.
+    expect(isCriticalMoveForRouting({ ...baseReq, lastMoveSan: 'Bb5+' })).toBe(false);
+    expect(isCriticalMoveForRouting({ ...baseReq, evalBefore: 0, evalAfter: -160 })).toBe(true);
+
+    expect(resolveFollowUpGeminiRoute('gemini-hydrogen', 'low')).toEqual({
+      model: 'gemini-flash',
+      thinkingLevel: 'LOW',
+    });
+    expect(resolveFollowUpGeminiRoute('gemini-hydrogen', 'medium')).toEqual({
+      model: 'gemini-flash',
+      thinkingLevel: 'LOW',
+    });
+    expect(resolveFollowUpGeminiRoute('gemini-hydrogen', 'high')).toEqual({
+      model: 'gemini-hydrogen',
+      thinkingLevel: 'HIGH',
+    });
+    expect(resolveFollowUpGeminiRoute('gemini-flash', 'low')).toEqual({
+      model: 'gemini-flash',
+      thinkingLevel: 'LOW',
+    });
   });
 });
 

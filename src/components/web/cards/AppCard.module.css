@@ -2,21 +2,31 @@
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 16px;
-  background: var(--surface);
+  padding: 14px;
+  background: var(--surface-glass);
+  box-shadow: var(--shadow);
 }
 
 .interactive {
   display: grid;
   gap: 10px;
   min-height: 132px;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
 }
 
 .interactive:hover,
 .interactive:focus-visible {
-  border-color: var(--line-strong);
-  background: var(--surface-2);
+  border-color: rgba(203, 166, 247, 0.26);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.26);
+  transform: translateY(-1px);
+}
+
+.interactive:focus-visible {
+  outline: 4px solid rgba(203, 166, 247, 0.22);
+  outline-offset: 3px;
 }
 
 .topLine {
@@ -28,16 +38,16 @@
 
 .icon {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   flex: 0 0 auto;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--accent);
+  border-radius: var(--radius);
+  background: var(--cream);
+  color: var(--cocoa);
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1;
 }
 
@@ -45,22 +55,25 @@
   margin: 0;
   color: var(--muted);
   font-size: 0.76rem;
-  font-weight: 600;
+  font-weight: 850;
+  letter-spacing: 0;
+  text-transform: uppercase;
 }
 
 .title {
   margin: 0;
   color: var(--text-strong);
-  font-size: 1.04rem;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: 1.08rem;
+  font-weight: 900;
+  line-height: 1.12;
 }
 
 .body {
   margin: 0;
   color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.45;
+  font-size: 0.92rem;
+  font-weight: 650;
+  line-height: 1.42;
 }
 
 .footer {
@@ -69,14 +82,31 @@
   justify-content: space-between;
   gap: 10px;
   margin-top: auto;
-  color: var(--accent);
-  font-size: 0.84rem;
-  font-weight: 600;
+  color: var(--coffee);
+  font-size: 0.86rem;
+  font-weight: 850;
 }
 
-.accentPeach,
-.accentRose,
-.accentBlue,
+.accentPeach {
+  background:
+    linear-gradient(135deg, rgba(250, 179, 135, 0.2), transparent 48%),
+    rgba(49, 50, 68, 0.88);
+}
+
+.accentRose {
+  background:
+    linear-gradient(135deg, rgba(243, 139, 168, 0.18), transparent 48%),
+    rgba(49, 50, 68, 0.88);
+}
+
+.accentBlue {
+  background:
+    linear-gradient(135deg, rgba(137, 180, 250, 0.16), transparent 48%),
+    rgba(49, 50, 68, 0.88);
+}
+
 .accentGreen {
-  border-color: var(--line-strong);
+  background:
+    linear-gradient(135deg, rgba(166, 227, 161, 0.16), transparent 48%),
+    rgba(49, 50, 68, 0.88);
 }

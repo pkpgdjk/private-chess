@@ -1,23 +1,85 @@
 import type { AIAnalysisResponse, GameStoryResponse, MoveQuality } from '@/types/chess';
 
+import {
+  annotateAnalysisResponse,
+  annotateGameStoryResponse,
+  annotatePieceGlyphs,
+} from './pieceLabels';
+
 const VALID_QUALITIES: MoveQuality[] = ['brilliant', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
-export function parseAIResponse(text: string): AIAnalysisResponse {
+export function parseAIResponse(
+  text: string,
+  language: 'en' | 'th' = 'en',
+): AIAnalysisResponse {
   try {
     const cleaned = extractJson(text);
     const parsed = JSON.parse(cleaned);
-    return validateAnalysisResponse(parsed);
-  } catch (err) {
+    return annotateAnalysisResponse(validateAnalysisResponse(parsed), language);
+  } catch {
     const partial = createPartialAnalysisResponse(text);
-    if (partial) return partial;
+    if (partial) return annotateAnalysisResponse(partial, language);
     return createFallbackResponse();
   }
 }
 
-export function parseGameStoryResponse(text: string): GameStoryResponse {
+export function extractPartialAnalysis(
+  text: string,
+  language: 'en' | 'th' = 'en',
+): Partial<AIAnalysisResponse> | null {
+  const partial: Partial<AIAnalysisResponse> = {};
+  const qualityRaw = extractPartialStringField(text, 'quality');
+  const shortSummary = extractPartialStringField(text, 'shortSummary');
+  const fullExplanation = extractPartialStringField(text, 'fullExplanation');
+  const warning = extractPartialStringField(text, 'warning');
+  const betterMoveExplanation = extractPartialStringField(text, 'betterMoveExplanation');
+  const coachAdvice = extractPartialStringField(text, 'coachAdvice');
+  const botReplySan = extractPartialStringField(text, 'botReplySan');
+  const botReplyExplanation = extractPartialStringField(text, 'botReplyExplanation');
+  const focusSquares = normalizeFocusSquares(extractPartialStringArray(text, 'focusSquares'));
+  const tags = normalizeUniqueStrings(extractPartialStringArray(text, 'tags'), 4);
+
+  if (qualityRaw && VALID_QUALITIES.includes(qualityRaw as MoveQuality)) {
+    partial.quality = qualityRaw as MoveQuality;
+  }
+  if (shortSummary) {
+    partial.shortSummary = annotatePieceGlyphs(shortSummary, language);
+  }
+  if (fullExplanation) {
+    partial.fullExplanation = annotatePieceGlyphs(fullExplanation, language);
+  }
+  if (warning) {
+    partial.warning = annotatePieceGlyphs(warning, language);
+  }
+  if (betterMoveExplanation) {
+    partial.betterMoveExplanation = annotatePieceGlyphs(betterMoveExplanation, language);
+  }
+  if (coachAdvice) {
+    partial.coachAdvice = annotatePieceGlyphs(coachAdvice, language);
+  }
+  if (botReplySan) {
+    partial.botReplySan = botReplySan;
+  }
+  if (botReplyExplanation) {
+    partial.botReplyExplanation = annotatePieceGlyphs(botReplyExplanation, language);
+  }
+  if (focusSquares.length > 0) {
+    partial.focusSquares = focusSquares;
+  }
+  if (tags.length > 0) {
+    partial.tags = tags;
+  }
+
+  return Object.keys(partial).length > 0 ? partial : null;
+}
+
+export function parseGameStoryResponse(
+  text: string,
+  language: 'en' | 'th' = 'en',
+): GameStoryResponse {
   const cleaned = extractJson(text);
   const parsed = JSON.parse(cleaned);
-  return validateGameStoryResponse(parsed);
+  return annotateGameStoryResponse(validateGameStoryResponse(parsed), language);
 }
 
 function extractJson(text: string): string {
@@ -56,7 +118,8 @@ function validateAnalysisResponse(parsed: unknown): AIAnalysisResponse {
 
   const quality = parseQuality(obj.quality);
   const shortSummary = parseString(obj.shortSummary, 'No summary available').trim() || 'No summary available';
-  const fullExplanation = parseString(obj.fullExplanation, 'No explanation available').trim() || 'No explanation available';
+  const rawFullExplanation = parseNullableString(obj.fullExplanation);
+  const fullExplanation = rawFullExplanation ?? shortSummary;
   const warning = parseNullableString(obj.warning);
   const betterMove = parseNullableString(obj.betterMove);
   const betterMoveExplanation = parseNullableString(obj.betterMoveExplanation);

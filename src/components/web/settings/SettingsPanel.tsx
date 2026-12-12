@@ -24,10 +24,22 @@ type SettingsPatch = Partial<Settings> & {
   openaiApiKey?: string;
 };
 
+export type CoachMemoryItem = {
+  id: string;
+  label: string;
+  detail: string;
+  severity: 'low' | 'medium' | 'high';
+  count: number;
+  lastSeen: number;
+};
+
 type SettingsPanelProps = {
   settings: Settings;
   isLoading: boolean;
   error: string | null;
+  coachMemory?: CoachMemoryItem[];
+  isClearingMemory?: boolean;
+  onClearCoachMemory?: () => void | Promise<void>;
   onPatch: (patch: SettingsPatch) => void | Promise<void>;
 };
 
@@ -49,19 +61,19 @@ const languageOptions: CoachOption<Settings['coachLanguage']>[] = [
 ];
 
 const inputModeOptions: CoachOption<Settings['pieceDragOrTap']>[] = [
-  { value: 'drag', label: 'Drag pieces (soon)' },
-  { value: 'tap', label: 'Tap squares (soon)' },
+  { value: 'drag', label: 'Drag & Tap' },
+  { value: 'tap', label: 'Tap squares only' },
 ];
 
 const boardThemeOptions: CoachOption<Settings['boardTheme']>[] = [
-  { value: 'classic', label: 'Tournament Walnut' },
-  { value: 'dark', label: 'Obsidian Slate' },
-  { value: 'marble', label: 'Emerald Baize' },
+  { value: 'classic', label: 'Purrmate Lavender' },
+  { value: 'dark', label: 'Midnight Slate' },
+  { value: 'marble', label: 'Mint Marble' },
 ];
 
 const pieceSetOptions: CoachOption<Settings['pieceSet']>[] = [
-  { value: 'svg', label: 'Club Staunton' },
-  { value: 'unicode', label: 'Illustrated' },
+  { value: 'unicode', label: 'Purrmate Cute' },
+  { value: 'svg', label: 'Classic Staunton' },
 ];
 
 function patchSetting<K extends keyof Settings>(
@@ -214,6 +226,9 @@ export function SettingsPanel({
   settings,
   isLoading,
   error,
+  coachMemory = [],
+  isClearingMemory = false,
+  onClearCoachMemory,
   onPatch,
 }: SettingsPanelProps) {
   const providerModels = COACH_MODEL_OPTIONS[settings.coachProvider];
@@ -292,6 +307,14 @@ export function SettingsPanel({
             />
           </div>
 
+          {settings.coachProvider === 'gemini' ? (
+            <p className={styles.helperNote}>
+              <strong>Hybrid Auto-Speed:</strong> routine moves auto-run on{' '}
+              <code>Gemini 3.5 Flash-Lite</code> (~1s with Stockfish eval), while critical turns
+              and the Deep explanation button switch to your selected model.
+            </p>
+          ) : null}
+
           <div className={styles.toggles}>
             <ToggleControl
               checked={settings.realTimeCoach}
@@ -330,24 +353,24 @@ export function SettingsPanel({
             />
             <ToggleControl
               checked={settings.blunderShield}
-              label="Blunder shield (soon)"
+              label="Blunder shield"
               onChange={(checked) =>
                 patchSetting(onPatch, 'blunderShield', checked)
               }
             />
             <ToggleControl
               checked={settings.showEvalBar}
-              label="Eval bar (soon)"
+              label="Eval bar"
               onChange={(checked) => patchSetting(onPatch, 'showEvalBar', checked)}
             />
             <ToggleControl
               checked={settings.showArrows}
-              label="Coach arrows (soon)"
+              label="Coach arrows"
               onChange={(checked) => patchSetting(onPatch, 'showArrows', checked)}
             />
             <ToggleControl
               checked={settings.aiVoice}
-              label="AI voice (soon)"
+              label="AI voice readout"
               onChange={(checked) => patchSetting(onPatch, 'aiVoice', checked)}
             />
           </div>
@@ -390,7 +413,7 @@ export function SettingsPanel({
               value={settings.pieceSet}
             />
             <SelectControl
-              label="Input mode (soon)"
+              label="Input mode"
               onChange={(value) =>
                 patchSetting(onPatch, 'pieceDragOrTap', value)
               }
@@ -407,7 +430,7 @@ export function SettingsPanel({
             value={settings.botStrength}
           />
           <RangeControl
-            label="Engine delay (soon)"
+            label="Engine think budget"
             max={10000}
             min={100}
             onChange={(value) => patchSetting(onPatch, 'botTimeMs', value)}
@@ -457,36 +480,77 @@ export function SettingsPanel({
             />
             <ToggleControl
               checked={settings.moveConfirmation}
-              label="Confirm moves (soon)"
+              label="Confirm moves"
               onChange={(checked) =>
                 patchSetting(onPatch, 'moveConfirmation', checked)
               }
             />
             <ToggleControl
               checked={settings.hintButton}
-              label="Hint button (soon)"
+              label="Hint button"
               onChange={(checked) => patchSetting(onPatch, 'hintButton', checked)}
             />
             <ToggleControl
               checked={settings.soundEffects}
-              label="Sound effects (soon)"
+              label="Sound effects"
               onChange={(checked) =>
                 patchSetting(onPatch, 'soundEffects', checked)
               }
             />
             <ToggleControl
               checked={settings.hapticFeedback}
-              label="Haptic feedback (soon)"
+              label="Haptic feedback"
               onChange={(checked) =>
                 patchSetting(onPatch, 'hapticFeedback', checked)
               }
             />
             <ToggleControl
               checked={settings.zenMode}
-              label="Zen mode (soon)"
+              label="Zen mode"
               onChange={(checked) => patchSetting(onPatch, 'zenMode', checked)}
             />
           </div>
+        </section>
+
+        <section className={styles.card} aria-labelledby="settings-memory">
+          <div className={styles.memoryHeader}>
+            <div className={styles.cardHeader}>
+              <h2 id="settings-memory">Coach Memory</h2>
+              <p>Recurring patterns learned from your finished matches and fed to Gemini.</p>
+            </div>
+            {coachMemory.length > 0 && onClearCoachMemory ? (
+              <button
+                className={styles.memoryClearBtn}
+                disabled={isClearingMemory}
+                onClick={() => void onClearCoachMemory()}
+                type="button"
+              >
+                {isClearingMemory ? 'Clearing…' : 'Clear memory'}
+              </button>
+            ) : null}
+          </div>
+
+          {coachMemory.length > 0 ? (
+            <div className={styles.memoryList}>
+              {coachMemory.slice(0, 6).map((item) => (
+                <article
+                  className={styles.memoryItem}
+                  data-severity={item.severity}
+                  key={item.id}
+                >
+                  <div>
+                    <strong>{item.label}</strong>
+                    <span>{item.count}x</span>
+                  </div>
+                  <p>{item.detail}</p>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className={styles.helperNote}>
+              No recurring patterns stored yet. Completed games automatically update Coach Memory.
+            </p>
+          )}
         </section>
       </div>
     </section>

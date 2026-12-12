@@ -34,11 +34,39 @@ describe('coach prompts', () => {
     expect(systemPrompt).toContain('Do NOT reveal a direct next move');
     expect(systemPrompt).toContain('"betterMove": null');
     expect(systemPrompt).toContain('"coachAdvice" must be a thinking cue');
+    expect(systemPrompt).toContain('♘ (Knight)');
     expect(movePrompt).toContain('Eval: 0.00 → +0.20');
+    expect(movePrompt).toContain('Engine principal variation: e4 e5');
     expect(movePrompt).toContain('Current FEN after bot reply: rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2');
     expect(movePrompt).toContain('Verified board facts:');
     expect(movePrompt).toContain('Do not tell the user the exact move to play next');
     expect(movePrompt).toContain("Cover the bot's idea too");
+    expect(movePrompt).not.toContain('Recurring habits from past games:');
+
+    const promptWithMemory = buildMoveAnalysisPrompt({
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      moveHistorySan: ['e4'],
+      lastMoveSan: 'e4',
+      lastMoveUci: 'e2e4',
+      playerColor: 'w',
+      evalBefore: 0,
+      evalAfter: 20,
+      stockfishBestMove: 'e4',
+      stockfishBestLine: ['e4'],
+      coachLevel: 'intermediate',
+      coachLanguage: 'en',
+      context: 'opening',
+      openingName: 'King Pawn',
+      coachMemoryNotes: ['Tactical safety (3x): Watch undefended pieces before pushing forward.'],
+    });
+    expect(promptWithMemory).toContain('Recurring habits from past games:');
+    expect(promptWithMemory).toContain('Tactical safety (3x)');
+
+    const fastThaiSystem = getSystemPrompt('beginner', 'th', 'fast');
+    expect(fastThaiSystem).toContain('♙ (เบี้ย)');
+    expect(fastThaiSystem).toContain('lean schema');
+    expect(fastThaiSystem).toContain('Teach the player how to think');
+    expect(fastThaiSystem).not.toContain('"fullExplanation":');
   });
 
   it('omits empty eval/engine lines when unavailable and grounds follow-up prompts in board facts', () => {

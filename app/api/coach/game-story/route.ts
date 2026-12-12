@@ -4,6 +4,7 @@ import { requireCurrentUser } from '@/server/auth/currentUser';
 import { toCoachErrorResponse } from '@/server/ai/errors';
 import { analyzeGameServer } from '@/server/ai/providers';
 import { withDb } from '@/server/db/client';
+import { coachMemoryRepository } from '@/server/repositories/coachMemory';
 import { settingsRepository } from '@/server/repositories/settings';
 import { gameStoryPayloadSchema, parseJsonPayload } from '@/server/validation/coach';
 
@@ -26,15 +27,19 @@ export async function POST(request: Request) {
   }
 
   try {
-    const apiKey = await withDb((db) =>
-      settingsRepository(db).getProviderApiKey(
-        user.id,
-        parsedPayload.data.provider,
-      ),
+    const [apiKey, coachMemory] = await withDb((db) =>
+      Promise.all([
+        settingsRepository(db).getProviderApiKey(user.id, parsedPayload.data.provider),
+        coachMemoryRepository(db).list(user.id).catch(() => []),
+      ]),
     );
+    const coachMemoryNotes = coachMemory
+      .slice(0, 3)
+      .map((entry) => `${entry.label} (${entry.count}x): ${entry.detail}`);
     const result = await analyzeGameServer({
       ...parsedPayload.data,
       apiKey,
+      ...(coachMemoryNotes.length > 0 ? { coachMemoryNotes } : {}),
     });
 
     return NextResponse.json({ result });

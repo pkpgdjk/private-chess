@@ -79,3 +79,23 @@ export function gridToSquare(row: number, column: number, flipped: boolean): str
   const rank = flipped ? row : 9 - row;
   return `${FILES[fileIndex]}${rank}`;
 }
+
+export function getTouchDragLiftPx(boardSize: number, isTouch: boolean): number {
+  if (!isTouch || boardSize <= 0) {
+    return 0;
+  }
+
+  return Math.min(56, Math.round(boardSize * 0.115));
+}
+
+export function squareCenterSvg(square: string, flipped: boolean): { x: number; y: number } | null {
+  const grid = squareToGrid(square, flipped);
+  if (!grid) {
+    return null;
+  }
+
+  return {
+    x: (grid.column - 0.5) * 100,
+    y: (grid.row - 0.5) * 100,
+  };
+}

@@ -27,6 +27,12 @@ describe('settingsPatchSchema', () => {
     ).toBe(true);
     expect(
       settingsPatchSchema.safeParse({
+        coachProvider: 'gemini',
+        coachModel: 'gemini-flash-lite',
+      }).success,
+    ).toBe(true);
+    expect(
+      settingsPatchSchema.safeParse({
         openaiApiKey: 'sk-test',
       }).success,
     ).toBe(true);

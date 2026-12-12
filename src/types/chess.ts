@@ -1,6 +1,10 @@
 export type MoveQuality = 'brilliant' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
 export type CoachProvider = 'gemini' | 'anthropic' | 'openai';
-export type GeminiCoachModel = 'gemini-hydrogen' | 'gemini-neon' | 'gemini-flash';
+export type GeminiCoachModel =
+  | 'gemini-hydrogen'
+  | 'gemini-neon'
+  | 'gemini-flash'
+  | 'gemini-flash-lite';
 export type AnthropicCoachModel = 'haiku' | 'sonnet';
 export type OpenAICoachModel = 'gpt-mini' | 'gpt';
 export type CoachModel = GeminiCoachModel | AnthropicCoachModel | OpenAICoachModel;
@@ -47,6 +51,10 @@ export interface AnalysisRequestExtended extends AnalysisRequest {
   afterBotFen?: string;
   /** Top engine candidates for the position before the player's move. */
   candidates?: CandidateMove[];
+  /** Fast real-time lean output vs deep full explanation. */
+  analysisMode?: 'fast' | 'deep';
+  /** Top recurring coaching habits loaded from D1 coach_memory on the server. */
+  coachMemoryNotes?: string[];
 }
 
 export interface SavedGame {
